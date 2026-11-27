@@ -1,0 +1,455 @@
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ..auth import get_optional_user, rate_limit, record_audit, require_analyst
+from ..config import get_settings
+from ..database import get_db
+from ..detection import (
+    analyze_and_ingest_event,
+    enrich_ip_intelligence,
+    sync_live_threat_feeds,
+)
+from ..models import Alert, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
+from ..normalization import parse_and_normalize_logs
+from ..schemas import (
+    AlertOut,
+    EventIngestRequest,
+    IPIntelligenceOut,
+    IPLookupRequest,
+    IncidentOut,
+    LogImportRequest,
+    SecurityEventOut,
+)
+from ..seed import ingest_real_dataset_batch
+from ..ws import ws_manager
+
+router = APIRouter(tags=["Dashboard, Events & Threat Intel"])
+settings = get_settings()
+
+
+@router.get("/api/dashboard/overview")
+def dashboard_overview(
+    hours: int = Query(default=24, ge=1, le=168),
+    db: Session = Depends(get_db),
+):
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=hours)
+
+    total_events = db.query(SecurityEvent).count()
+    critical_events = db.query(SecurityEvent).filter(SecurityEvent.severity == "critical").count()
+    critical_high_count = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.severity.in_(["critical", "high"]))
+        .count()
+    )
+    suspicious_ips_count = (
+        db.query(IPIntelligence)
+        .filter(IPIntelligence.is_malicious.is_(True))
+        .count()
+    )
+    failed_logins_count = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.event_type == "failed_login")
+        .count()
+    )
+    open_alerts_count = db.query(Alert).filter(Alert.status == "open").count()
+    active_incidents_count = (
+        db.query(Incident)
+        .filter(Incident.status.in_(["open", "investigating"]))
+        .count()
+    )
+    blocked_events_count = (
+        db.query(SecurityEvent).filter(SecurityEvent.status == "blocked").count()
+    )
+
+    avg_risk_row = db.query(func.avg(SecurityEvent.risk_score)).scalar()
+    avg_risk = float(avg_risk_row or 35.0)
+    posture_score = max(18, min(98, int(100 - (avg_risk * 0.42) - (open_alerts_count * 1.2))))
+
+    window_events = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.timestamp >= cutoff)
+        .order_by(SecurityEvent.timestamp.asc())
+        .all()
+    )
+
+    buckets: dict[str, dict[str, int]] = {}
+    for offset in range(min(hours, 24), -1, -1):
+        slot = (now - timedelta(hours=offset)).strftime("%H:00")
+        buckets[slot] = {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+
+    for ev in window_events:
+        ts = ev.timestamp
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        label = ts.strftime("%H:00")
+        if label not in buckets:
+            buckets[label] = {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+        buckets[label]["total"] += 1
+        if ev.severity in buckets[label]:
+            buckets[label][ev.severity] += 1
+
+    timeline = [{"time": k, **v} for k, v in buckets.items()]
+
+    sev_rows = (
+        db.query(SecurityEvent.severity, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.severity)
+        .all()
+    )
+    severity_breakdown = [{"severity": sev, "count": cnt} for sev, cnt in sev_rows]
+
+    type_rows = (
+        db.query(SecurityEvent.event_type, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.event_type)
+        .order_by(func.count(SecurityEvent.id).desc())
+        .all()
+    )
+    attack_vectors = [
+        {"type": etype.replace("_", " ").title(), "raw_type": etype, "count": cnt}
+        for etype, cnt in type_rows
+    ]
+
+    rules = db.query(DetectionRule).all()
+    all_recent = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).limit(400).all()
+    detection_summary = []
+    for r in rules:
+        hits = sum(1 for ev in all_recent if r.name.lower() in ev.rule_triggered.lower())
+        detection_summary.append({
+            "code": r.code,
+            "name": r.name,
+            "severity": r.severity,
+            "is_enabled": r.is_enabled,
+            "hits": hits,
+        })
+
+    geo_map: dict[str, dict] = defaultdict(
+        lambda: {"country": "", "country_code": "", "count": 0, "critical": 0, "lat": 0.0, "lon": 0.0, "max_risk": 0}
+    )
+    for ev in all_recent:
+        entry = geo_map[ev.country_code]
+        entry["country"] = ev.country
+        entry["country_code"] = ev.country_code
+        entry["count"] += 1
+        if ev.severity in ("critical", "high"):
+            entry["critical"] += 1
+        entry["lat"] = ev.latitude
+        entry["lon"] = ev.longitude
+        entry["max_risk"] = max(entry["max_risk"], ev.risk_score)
+
+    geo_threats = sorted(geo_map.values(), key=lambda x: x["count"], reverse=True)
+    recent_incidents = db.query(Incident).order_by(Incident.updated_at.desc()).limit(5).all()
+    recent_events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).limit(12).all()
+    top_malicious_ips = (
+        db.query(IPIntelligence)
+        .filter(IPIntelligence.is_malicious.is_(True))
+        .order_by(IPIntelligence.reputation_score.desc())
+        .limit(6)
+        .all()
+    )
+
+    last_event_ts = recent_events[0].timestamp.isoformat() if recent_events else None
+
+    return {
+        "environment": settings.ENVIRONMENT,
+        "ingestion_health": {
+            "status": "operational",
+            "last_event_at": last_event_ts,
+            "enabled_rules": sum(1 for r in rules if r.is_enabled),
+            "total_rules": len(rules),
+        },
+        "kpis": {
+            "total_events": total_events,
+            "critical_events": critical_events,
+            "critical_high_threats": critical_high_count,
+            "suspicious_ips": suspicious_ips_count,
+            "failed_logins": failed_logins_count,
+            "open_alerts": open_alerts_count,
+            "active_incidents": active_incidents_count,
+            "blocked_events": blocked_events_count,
+            "posture_score": posture_score,
+        },
+        "timeline": timeline,
+        "severity_breakdown": severity_breakdown,
+        "attack_vectors": attack_vectors,
+        "detection_summary": detection_summary,
+        "geo_threats": geo_threats,
+        "recent_incidents": [IncidentOut.model_validate(i).model_dump() for i in recent_incidents],
+        "recent_events": [SecurityEventOut.model_validate(e).model_dump() for e in recent_events],
+        "top_malicious_ips": [IPIntelligenceOut.model_validate(ip).model_dump() for ip in top_malicious_ips],
+    }
+
+
+@router.get("/api/events", response_model=list[SecurityEventOut])
+def list_events(
+    severity: Optional[str] = None,
+    event_type: Optional[str] = None,
+    source_system: Optional[str] = None,
+    source_ip: Optional[str] = None,
+    search: Optional[str] = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    q = db.query(SecurityEvent)
+    if severity and severity != "all":
+        q = q.filter(SecurityEvent.severity == severity)
+    if event_type and event_type != "all":
+        q = q.filter(SecurityEvent.event_type == event_type)
+    if source_system and source_system != "all":
+        q = q.filter(SecurityEvent.source_system == source_system)
+    if source_ip:
+        q = q.filter(SecurityEvent.source_ip.contains(source_ip))
+    if search:
+        term = f"%{search}%"
+        q = q.filter(
+            SecurityEvent.source_ip.ilike(term)
+            | SecurityEvent.username.ilike(term)
+            | SecurityEvent.endpoint.ilike(term)
+            | SecurityEvent.rule_triggered.ilike(term)
+            | SecurityEvent.country.ilike(term)
+            | SecurityEvent.source_system.ilike(term)
+        )
+    return q.order_by(SecurityEvent.timestamp.desc()).limit(limit).all()
+
+
+@router.post("/api/events/ingest")
+async def ingest_event(
+    payload: EventIngestRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    result = await analyze_and_ingest_event(
+        db=db,
+        source_ip=payload.source_ip,
+        destination_ip=payload.destination_ip,
+        source_system=payload.source_system,
+        event_type=payload.event_type,
+        username=payload.username,
+        endpoint=payload.endpoint,
+        description=payload.description,
+        raw_payload=payload.raw_payload,
+    )
+    ev_data = SecurityEventOut.model_validate(result["event"]).model_dump()
+    await ws_manager.broadcast("security_event", ev_data)
+
+    alert_data = None
+    if result["alert"]:
+        alert_data = AlertOut.model_validate(result["alert"]).model_dump()
+        await ws_manager.broadcast("alert", alert_data)
+
+    incident_data = None
+    if result["incident"]:
+        incident_data = IncidentOut.model_validate(result["incident"]).model_dump()
+        await ws_manager.broadcast("incident", incident_data)
+
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="EVENT_INGEST",
+        resource_type="security_event",
+        resource_id=str(result["event"].id),
+        details=f"Ingested {payload.event_type} from {payload.source_ip} (score={result['event'].risk_score}).",
+        request=request,
+    )
+
+    return {"event": ev_data, "alert": alert_data, "incident": incident_data}
+
+
+@router.post(
+    "/api/events/import",
+    dependencies=[Depends(rate_limit("log_import", max_requests=15, window_seconds=60))],
+)
+async def import_logs(
+    payload: LogImportRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    if len(payload.content.encode("utf-8")) > settings.MAX_IMPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Import payload exceeds 5 MB limit.")
+
+    t0 = time.time()
+    normalized_rows = parse_and_normalize_logs(
+        payload.content,
+        fmt=payload.format,
+        source_system=payload.source_system,
+    )
+    if not normalized_rows:
+        raise HTTPException(
+            status_code=400,
+            detail="No valid log records detected. Provide CSV, JSON, Linux sshd/PAM syslog, or Nginx access logs.",
+        )
+
+    ingested_events: list[dict] = []
+    alerts_count = 0
+    incidents_count = 0
+
+    for row in normalized_rows:
+        res = await analyze_and_ingest_event(
+            db=db,
+            source_ip=row["source_ip"],
+            destination_ip=row["destination_ip"],
+            source_system=row["source_system"],
+            event_type=row["event_type"],
+            username=row["username"],
+            endpoint=row["endpoint"],
+            description=row["description"],
+            raw_payload=row["raw_payload"],
+        )
+        ev_data = SecurityEventOut.model_validate(res["event"]).model_dump()
+        ingested_events.append(ev_data)
+        if res["alert"]:
+            alerts_count += 1
+            await ws_manager.broadcast("alert", AlertOut.model_validate(res["alert"]).model_dump())
+        if res["incident"]:
+            incidents_count += 1
+            await ws_manager.broadcast("incident", IncidentOut.model_validate(res["incident"]).model_dump())
+
+    if ingested_events:
+        await ws_manager.broadcast("security_event", ingested_events[-1])
+
+    latency_ms = round((time.time() - t0) * 1000, 2)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="LOGS_IMPORT",
+        resource_type="security_event",
+        resource_id=str(len(ingested_events)),
+        details=f"Imported & normalized {len(ingested_events)} logs ({payload.format}); alerts={alerts_count}, incidents={incidents_count}, latency={latency_ms}ms.",
+        request=request,
+    )
+
+    return {
+        "processed": len(ingested_events),
+        "alerts_generated": alerts_count,
+        "incidents_created": incidents_count,
+        "detection_latency_ms": latency_ms,
+        "sample_events": ingested_events[:5],
+    }
+
+
+@router.post("/api/datasets/ingest-real")
+async def ingest_real_dataset(
+    dataset: str = Query(default="openssh", pattern="^(openssh|linux)$"),
+    count: int = Query(default=10, ge=1, le=50),
+    request: Request = None,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    """Ingests the next batch of real Loghub OpenSSH or Linux logs through the detection engine."""
+    existing_count = db.query(SecurityEvent).count()
+    res = await ingest_real_dataset_batch(
+        db,
+        dataset=dataset,
+        offset=(existing_count * 2) % 1400,
+        limit=count,
+    )
+    if res["events"]:
+        ev_data = SecurityEventOut.model_validate(res["events"][-1]).model_dump()
+        await ws_manager.broadcast("security_event", ev_data)
+
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="REAL_DATASET_INGEST",
+        resource_type="dataset",
+        resource_id=dataset,
+        details=f"Ingested {res['processed']} real {dataset} log events (alerts={res['alerts_generated']}, incidents={res['incidents_created']}).",
+        request=request,
+    )
+    return {
+        "dataset": dataset,
+        "processed": res["processed"],
+        "alerts_generated": res["alerts_generated"],
+        "incidents_created": res["incidents_created"],
+    }
+
+
+@router.post("/api/intel/sync-feeds")
+async def sync_feeds(
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    """Synchronizes live public threat feeds (Blocklist.de SSH, Abuse.ch Feodo Tracker, Emerging Threats)."""
+    counts = await sync_live_threat_feeds()
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="THREAT_FEEDS_SYNC",
+        resource_type="ip_intel",
+        resource_id="public-feeds",
+        details=f"Synced live threat feeds: {counts}",
+        request=request,
+    )
+    return {"status": "synced", "feeds": counts}
+
+
+@router.get("/api/intel/ips", response_model=list[IPIntelligenceOut])
+def list_ip_intel(
+    malicious_only: bool = False,
+    db: Session = Depends(get_db),
+):
+    q = db.query(IPIntelligence)
+    if malicious_only:
+        q = q.filter(IPIntelligence.is_malicious.is_(True))
+    return q.order_by(IPIntelligence.reputation_score.desc()).all()
+
+
+@router.get("/api/intel/ip/{ip_address}")
+async def inspect_ip(ip_address: str, db: Session = Depends(get_db)):
+    intel = await enrich_ip_intelligence(db, ip_address, enrich_external=True)
+    events = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.source_ip == ip_address)
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(30)
+        .all()
+    )
+    alerts = (
+        db.query(Alert)
+        .filter(Alert.source_ip == ip_address)
+        .order_by(Alert.created_at.desc())
+        .limit(15)
+        .all()
+    )
+    return {
+        "intel": IPIntelligenceOut.model_validate(intel).model_dump(),
+        "related_events": [SecurityEventOut.model_validate(e).model_dump() for e in events],
+        "related_alerts": [AlertOut.model_validate(a).model_dump() for a in alerts],
+    }
+
+
+@router.post("/api/intel/lookup")
+async def lookup_ip(
+    payload: IPLookupRequest,
+    request: Request,
+    user: Optional[User] = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    intel = await enrich_ip_intelligence(
+        db,
+        payload.ip_address.strip(),
+        enrich_external=payload.enrich_external,
+    )
+    if user:
+        record_audit(
+            db,
+            actor_email=user.email,
+            actor_role=user.role,
+            action="IP_ENRICHMENT",
+            resource_type="ip_intel",
+            resource_id=intel.ip_address,
+            details=f"Looked up IP {intel.ip_address} (score={intel.reputation_score}, source={intel.source}).",
+            request=request,
+        )
+    return IPIntelligenceOut.model_validate(intel).model_dump()

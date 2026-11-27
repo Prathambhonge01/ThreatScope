@@ -1,0 +1,281 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  Bot,
+  CheckCircle2,
+  XCircle,
+  Wrench,
+  Sparkles,
+  ShieldCheck,
+  ExternalLink,
+  Download,
+} from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { AgentRun, Incident } from "@/lib/types";
+import { severityBadgeClass, statusBadgeClass } from "@/lib/utils";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+interface AnalystAgentPanelProps {
+  targetType: "alert" | "incident" | "event" | "ip";
+  targetId: number;
+  targetIp?: string;
+  initialRuns?: AgentRun[];
+  onApproved?: (incident?: Incident | null) => void;
+}
+
+export const AnalystAgentPanel: React.FC<AnalystAgentPanelProps> = ({
+  targetType,
+  targetId,
+  targetIp,
+  initialRuns = [],
+  onApproved,
+}) => {
+  const [runs, setRuns] = useState<AgentRun[]>(initialRuns);
+  const [question, setQuestion] = useState("");
+  const [running, setRunning] = useState(false);
+  const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [createdIncident, setCreatedIncident] = useState<Incident | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleInvestigate = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setRunning(true);
+    setError(null);
+    try {
+      const run = await apiFetch<AgentRun>("/api/agent/investigate", {
+        method: "POST",
+        body: JSON.stringify({
+          target_type: targetType,
+          target_id: targetId,
+          target_ip: targetIp,
+          analyst_question: question.trim(),
+        }),
+      });
+      setRuns((prev) => [run, ...prev]);
+      setQuestion("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleApprove = async (runId: number) => {
+    setApprovingId(runId);
+    setError(null);
+    try {
+      const res = await apiFetch<{ agent_run: AgentRun; incident?: Incident | null }>(
+        `/api/agent/runs/${runId}/approve`,
+        { method: "POST" }
+      );
+      setRuns((prev) => prev.map((r) => (r.id === runId ? res.agent_run : r)));
+      if (res.incident) setCreatedIncident(res.incident);
+      onApproved?.(res.incident);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const handleDismiss = async (runId: number) => {
+    setError(null);
+    try {
+      const updated = await apiFetch<AgentRun>(`/api/agent/runs/${runId}/dismiss`, {
+        method: "POST",
+      });
+      setRuns((prev) => prev.map((r) => (r.id === runId ? updated : r)));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const latest = runs[0];
+  const risk = latest?.draft_incident?.risk_assessment;
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-[#080d19] p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-cyan-500/12 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+            <Bot className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-white">
+              ThreatScope AI Security Analyst
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Evidence-grounded correlation via allowlisted backend tools • Human approval required
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => handleInvestigate()}
+          disabled={running}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {running ? "Investigating Evidence..." : "Run AI Investigation"}
+        </button>
+      </div>
+
+      <form onSubmit={handleInvestigate} className="flex gap-2">
+        <input
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          placeholder="Optional analyst question (e.g., 'Did any login succeed after brute force?')"
+          className="flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+        />
+      </form>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {createdIncident && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center justify-between">
+          <span>
+            Analyst approved: Incident{" "}
+            <strong className="font-mono">{createdIncident.incident_code}</strong> is active.
+          </span>
+          <Link
+            href={`/incidents/${createdIncident.id}`}
+            className="inline-flex items-center gap-1 font-semibold underline"
+          >
+            Open Incident <ExternalLink className="h-3 w-3" />
+          </Link>
+        </div>
+      )}
+
+      {latest ? (
+        <div className="space-y-4 border-t border-slate-800/80 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <span
+                className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
+                  latest.status
+                )}`}
+              >
+                {latest.status.replace("_", " ")}
+              </span>
+              <span className="font-mono text-[11px] text-slate-400">
+                {latest.model_used} • {latest.latency_ms}ms
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={`${API_BASE}/api/agent/runs/${latest.id}/report`}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Report (.md)
+              </a>
+
+              {latest.status === "needs_review" && (
+                <>
+                  <button
+                    onClick={() => handleApprove(latest.id)}
+                    disabled={approvingId === latest.id}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {targetType === "incident" ? "Approve Findings" : "Approve & Open Incident"}
+                  </button>
+                  <button
+                    onClick={() => handleDismiss(latest.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                    Dismiss
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {risk && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400">Risk Assessment:</span>
+                <span className="font-mono font-bold text-white">{risk.score}/100</span>
+                <span
+                  className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${severityBadgeClass(
+                    risk.level
+                  )}`}
+                >
+                  {risk.level}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {risk.factors.map((f, idx) => (
+                  <span
+                    key={idx}
+                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
+                  >
+                    {f}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+            {latest.summary}
+          </div>
+
+          {latest.recommendations && latest.recommendations.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                Recommended Next Steps
+              </div>
+              <ul className="space-y-1.5 text-xs text-slate-300">
+                {latest.recommendations.map((rec, i) => (
+                  <li
+                    key={i}
+                    className="rounded-lg border border-slate-800/70 bg-slate-900/40 px-3 py-2"
+                  >
+                    {rec}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {latest.tool_calls && latest.tool_calls.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <Wrench className="h-3.5 w-3.5 text-cyan-400" />
+                Executed Investigation Tools ({latest.tool_calls.length})
+              </div>
+              <div className="space-y-1.5">
+                {latest.tool_calls.map((tc, i) => (
+                  <div
+                    key={i}
+                    className="rounded-lg border border-slate-800/70 bg-slate-950 px-3 py-2 text-[11px] font-mono"
+                  >
+                    <span className="text-cyan-400">{tc.tool}</span>
+                    <span className="text-slate-500">({JSON.stringify(tc.args)})</span>
+                    <div className="text-slate-300 font-sans mt-0.5">{tc.result_summary}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="text-xs text-slate-500 border-t border-slate-800/80 pt-3">
+          Click <strong className="text-slate-300">Run AI Investigation</strong> to correlate related events, verify post-failure authentication, check IP reputation, and draft an analyst-reviewed action plan.
+        </div>
+      )}
+    </div>
+  );
+};

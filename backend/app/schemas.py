@@ -1,0 +1,244 @@
+from datetime import datetime
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, EmailStr, Field
+
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+    role: Literal["admin", "analyst", "viewer"] = "analyst"
+    department: str = "Security Operations"
+
+
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = None
+    role: Optional[Literal["admin", "analyst", "viewer"]] = None
+    department: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    department: str
+    is_active: bool
+    last_login: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserOut
+
+
+class EventIngestRequest(BaseModel):
+    source_ip: str = Field(min_length=3, max_length=64)
+    destination_ip: str = Field(default="10.0.1.10", max_length=64)
+    source_system: str = Field(default="api-gateway", max_length=64)
+    event_type: Literal[
+        "failed_login",
+        "port_scan",
+        "api_abuse",
+        "malware_callback",
+        "privilege_escalation",
+        "anomalous_access",
+        "successful_login",
+    ] = "failed_login"
+    username: str = "unknown"
+    endpoint: str = "/api/auth/login"
+    description: str = ""
+    raw_payload: Optional[dict[str, Any]] = None
+
+
+class LogImportRequest(BaseModel):
+    format: Literal["auto", "json", "csv", "syslog", "windows"] = "auto"
+    source_system: str = Field(default="imported-logs", max_length=64)
+    content: str = Field(min_length=2, max_length=2_000_000)
+
+
+class SecurityEventOut(BaseModel):
+    id: int
+    timestamp: datetime
+    source_ip: str
+    destination_ip: str = "10.0.1.10"
+    source_system: str = "edge-waf"
+    country: str
+    country_code: str
+    city: str
+    latitude: float
+    longitude: float
+    event_type: str
+    username: str
+    endpoint: str
+    severity: str
+    risk_score: int
+    status: str
+    rule_triggered: str
+    description: str
+    raw_payload: Optional[dict[str, Any]] = None
+
+    model_config = {"from_attributes": True}
+
+
+class DetectionRuleOut(BaseModel):
+    id: int
+    code: str
+    name: str
+    rule_type: str
+    description: str
+    condition_summary: str
+    threshold: int
+    window_minutes: int
+    severity: str
+    is_enabled: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DetectionRuleUpdate(BaseModel):
+    threshold: Optional[int] = Field(default=None, ge=1, le=500)
+    window_minutes: Optional[int] = Field(default=None, ge=1, le=1440)
+    severity: Optional[Literal["critical", "high", "medium", "low"]] = None
+    is_enabled: Optional[bool] = None
+
+
+class IPLookupRequest(BaseModel):
+    ip_address: str = Field(min_length=3, max_length=64)
+    enrich_external: bool = True
+
+
+class IPIntelligenceOut(BaseModel):
+    id: int
+    ip_address: str
+    reputation_score: int
+    threat_category: str
+    is_malicious: bool
+    isp: str
+    asn: str
+    country: str
+    country_code: str
+    city: str
+    latitude: float
+    longitude: float
+    abuse_reports: int
+    source: str
+    tags: Optional[list[str]] = None
+    last_seen: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertOut(BaseModel):
+    id: int
+    title: str
+    description: str
+    severity: str
+    status: str
+    source_ip: str
+    event_id: Optional[int] = None
+    risk_score: int
+    rule_name: str
+    assigned_to: Optional[str] = None
+    acknowledged_by: Optional[str] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertUpdate(BaseModel):
+    status: Optional[Literal["open", "acknowledged", "resolved"]] = None
+    assigned_to: Optional[str] = None
+
+
+class IncidentCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=255)
+    description: str = ""
+    severity: Literal["critical", "high", "medium", "low"] = "high"
+    source_ip: str = ""
+    assignee_name: str = "Unassigned"
+    affected_assets: list[str] = Field(default_factory=list)
+
+
+class IncidentUpdate(BaseModel):
+    status: Optional[Literal["open", "investigating", "contained", "resolved"]] = None
+    severity: Optional[Literal["critical", "high", "medium", "low"]] = None
+    assignee_name: Optional[str] = None
+    assignee_id: Optional[int] = None
+    resolution_notes: Optional[str] = None
+
+
+class IncidentNoteCreate(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+
+
+class IncidentOut(BaseModel):
+    id: int
+    incident_code: str
+    title: str
+    description: str
+    severity: str
+    status: str
+    assignee_id: Optional[int] = None
+    assignee_name: str
+    source_ip: str
+    affected_assets: Optional[list[str]] = None
+    resolution_notes: str
+    timeline: Optional[list[dict[str, Any]]] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AgentInvestigateRequest(BaseModel):
+    target_type: Literal["alert", "incident", "event", "ip"]
+    target_id: int = 0
+    target_ip: Optional[str] = None
+    analyst_question: str = ""
+
+
+class AgentRunOut(BaseModel):
+    id: int
+    target_type: str
+    target_id: int
+    actor_email: str
+    status: str
+    summary: str
+    evidence_refs: Optional[list[dict[str, Any]]] = None
+    tool_calls: Optional[list[dict[str, Any]]] = None
+    recommendations: Optional[list[str]] = None
+    draft_incident: Optional[dict[str, Any]] = None
+    model_used: str
+    latency_ms: int
+    approved_by: Optional[str] = None
+    approved_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    actor_email: str
+    actor_role: str
+    action: str
+    resource_type: str
+    resource_id: str
+    details: str
+    ip_address: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}

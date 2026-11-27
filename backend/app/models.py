@@ -1,0 +1,172 @@
+from datetime import datetime, timezone
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+from .database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(512), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), default="analyst", nullable=False)  # admin | analyst | viewer
+    department: Mapped[str] = mapped_column(String(128), default="Security Operations", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_login: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class SecurityEvent(Base):
+    __tablename__ = "security_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+    source_ip: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    destination_ip: Mapped[str] = mapped_column(String(64), default="10.0.1.10", nullable=False)
+    source_system: Mapped[str] = mapped_column(String(64), default="edge-waf", index=True, nullable=False)
+    country: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
+    country_code: Mapped[str] = mapped_column(String(8), default="XX", nullable=False)
+    city: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    username: Mapped[str] = mapped_column(String(128), default="anonymous", nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(255), default="/api/auth/login", nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    risk_score: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="detected", nullable=False)
+    rule_triggered: Mapped[str] = mapped_column(String(255), default="Baseline Monitor", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    raw_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class DetectionRule(Base):
+    __tablename__ = "detection_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    rule_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    condition_summary: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    threshold: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    window_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), default="high", nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class IPIntelligence(Base):
+    __tablename__ = "ip_intelligence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    ip_address: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    reputation_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    threat_category: Mapped[str] = mapped_column(String(128), default="Benign", nullable=False)
+    is_malicious: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    isp: Mapped[str] = mapped_column(String(255), default="Unknown ISP", nullable=False)
+    asn: Mapped[str] = mapped_column(String(64), default="AS0000", nullable=False)
+    country: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
+    country_code: Mapped[str] = mapped_column(String(8), default="XX", nullable=False)
+    city: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
+    latitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    longitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    abuse_reports: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    source: Mapped[str] = mapped_column(String(64), default="ThreatScope Engine", nullable=False)
+    tags: Mapped[list | None] = mapped_column(JSON, default=list)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True, nullable=False)
+    source_ip: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("security_events.id"), nullable=True)
+    risk_score: Mapped[int] = mapped_column(Integer, default=70, nullable=False)
+    rule_name: Mapped[str] = mapped_column(String(128), default="Anomaly Detection", nullable=False)
+    assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    acknowledged_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_code: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True, nullable=False)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assignee_name: Mapped[str] = mapped_column(String(255), default="Unassigned", nullable=False)
+    source_ip: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    affected_assets: Mapped[list | None] = mapped_column(JSON, default=list)
+    resolution_notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    timeline: Mapped[list | None] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class IncidentEvent(Base):
+    __tablename__ = "incident_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True, nullable=False)
+    event_id: Mapped[int] = mapped_column(ForeignKey("security_events.id"), index=True, nullable=False)
+    linked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    target_type: Mapped[str] = mapped_column(String(32), nullable=False)  # alert | incident | event
+    target_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="needs_review", nullable=False)  # needs_review | approved | dismissed
+    summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    evidence_refs: Mapped[list | None] = mapped_column(JSON, default=list)
+    tool_calls: Mapped[list | None] = mapped_column(JSON, default=list)
+    recommendations: Mapped[list | None] = mapped_column(JSON, default=list)
+    draft_incident: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    model_used: Mapped[str] = mapped_column(String(128), default="ThreatScope-Evidence-Analyst", nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    approved_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    actor_email: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(32), default="system", nullable=False)
+    action: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    details: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    ip_address: Mapped[str] = mapped_column(String(64), default="127.0.0.1", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)

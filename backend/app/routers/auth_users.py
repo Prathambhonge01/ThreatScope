@@ -1,0 +1,214 @@
+from datetime import datetime, timezone
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy.orm import Session
+
+from ..auth import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    rate_limit,
+    record_audit,
+    require_admin,
+    verify_password,
+)
+from ..database import get_db
+from ..models import AuditLog, User
+from ..schemas import (
+    AuditLogOut,
+    LoginRequest,
+    TokenResponse,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
+
+router = APIRouter(tags=["Auth, Users & Audit"])
+
+
+@router.post(
+    "/api/auth/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(rate_limit("auth_login", max_requests=25, window_seconds=60))],
+)
+def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == payload.email).first()
+    if not user or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is deactivated. Contact your security administrator.",
+        )
+    user.last_login = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(user)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AUTH_LOGIN",
+        resource_type="session",
+        resource_id=user.email,
+        details=f"Authenticated via password ({user.role} role).",
+        request=request,
+    )
+    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+
+
+@router.post(
+    "/api/auth/register",
+    response_model=TokenResponse,
+    status_code=201,
+    dependencies=[Depends(rate_limit("auth_register", max_requests=15, window_seconds=60))],
+)
+def register(payload: UserCreate, request: Request, db: Session = Depends(get_db)):
+    existing = db.query(User).filter(User.email == payload.email).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="Email is already registered.")
+    safe_role = payload.role if payload.role in ("analyst", "viewer") else "analyst"
+    user = User(
+        email=payload.email,
+        full_name=payload.full_name,
+        hashed_password=hash_password(payload.password),
+        role=safe_role,
+        department=payload.department,
+        is_active=True,
+        last_login=datetime.now(timezone.utc),
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    token = create_access_token(user)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="USER_REGISTER",
+        resource_type="user",
+        resource_id=str(user.id),
+        details=f"Self-registered SOC account with role '{safe_role}'.",
+        request=request,
+    )
+    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+
+
+@router.post("/api/auth/demo-session", response_model=TokenResponse)
+def demo_session(
+    role: str = Query(default="analyst", pattern="^(admin|analyst|viewer)$"),
+    db: Session = Depends(get_db),
+):
+    """Issues a demo JWT for lab/portfolio inspection across RBAC roles."""
+    user = db.query(User).filter(User.role == role, User.is_active.is_(True)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Demo role account not found.")
+    token = create_access_token(user)
+    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+
+
+@router.get("/api/auth/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)):
+    return user
+
+
+@router.get("/api/users", response_model=list[UserOut])
+def list_users(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return db.query(User).order_by(User.id.asc()).all()
+
+
+@router.post("/api/users", response_model=UserOut, status_code=201)
+def create_user(
+    payload: UserCreate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if db.query(User).filter(User.email == payload.email).first():
+        raise HTTPException(status_code=400, detail="User with this email already exists.")
+    new_user = User(
+        email=payload.email,
+        full_name=payload.full_name,
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+        department=payload.department,
+        is_active=True,
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    record_audit(
+        db,
+        actor_email=admin.email,
+        actor_role=admin.role,
+        action="USER_CREATE",
+        resource_type="user",
+        resource_id=str(new_user.id),
+        details=f"Provisioned {new_user.email} with role '{new_user.role}'.",
+        request=request,
+    )
+    return new_user
+
+
+@router.patch("/api/users/{user_id}", response_model=UserOut)
+def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    changes: list[str] = []
+    if payload.full_name is not None:
+        target.full_name = payload.full_name
+        changes.append(f"name={payload.full_name}")
+    if payload.role is not None:
+        target.role = payload.role
+        changes.append(f"role={payload.role}")
+    if payload.department is not None:
+        target.department = payload.department
+        changes.append(f"department={payload.department}")
+    if payload.is_active is not None:
+        target.is_active = payload.is_active
+        changes.append(f"active={payload.is_active}")
+
+    db.commit()
+    db.refresh(target)
+
+    record_audit(
+        db,
+        actor_email=admin.email,
+        actor_role=admin.role,
+        action="USER_UPDATE",
+        resource_type="user",
+        resource_id=str(target.id),
+        details=f"Updated {target.email}: {', '.join(changes)}",
+        request=request,
+    )
+    return target
+
+
+@router.get("/api/audit-logs", response_model=list[AuditLogOut])
+def list_audit_logs(
+    limit: int = Query(default=100, ge=1, le=500),
+    action: Optional[str] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AuditLog)
+    if action:
+        q = q.filter(AuditLog.action.ilike(f"%{action}%"))
+    return q.order_by(AuditLog.created_at.desc()).limit(limit).all()
