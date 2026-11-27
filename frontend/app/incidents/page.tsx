@@ -1,17 +1,21 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import Link from "next/link";
-import { Flame, PlusCircle, Send, X, ArrowUpRight } from "lucide-react";
+import { Flame, PlusCircle, Send, X, ArrowUpRight, Lock } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { Incident } from "@/lib/types";
 import {
   formatRelativeTime,
   severityBadgeClass,
   statusBadgeClass,
 } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { AutoSyncBar } from "@/components/Motion";
 
 export default function IncidentsPage() {
+  const { canMutate } = useAuth();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [selected, setSelected] = useState<Incident | null>(null);
   const [noteInput, setNoteInput] = useState("");
@@ -35,31 +39,29 @@ export default function IncidentsPage() {
     }
   }, []);
 
-  useEffect(() => {
-    loadIncidents();
-  }, [loadIncidents]);
-
-  useEffect(() => {
-    const onWs = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (detail?.type === "incident" || detail?.type === "incident_update") {
-        loadIncidents();
-      }
-    };
-    window.addEventListener("threatscope:ws", onWs);
-    return () => window.removeEventListener("threatscope:ws", onWs);
-  }, [loadIncidents]);
+  const {
+    intervalMs,
+    setIntervalMs,
+    isSyncing,
+    lastSyncedAt,
+    countdownSec,
+    triggerSync,
+  } = useAutoRefresh(loadIncidents, {
+    defaultIntervalMs: 10000,
+    wsTypes: ["incident", "incident_update"],
+  });
 
   const updateIncident = async (
     id: number,
     patch: { status?: string; assignee_name?: string; resolution_notes?: string }
   ) => {
+    if (!canMutate) return;
     try {
       await apiFetch(`/api/incidents/${id}`, {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
-      await loadIncidents();
+      await triggerSync();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -67,14 +69,14 @@ export default function IncidentsPage() {
 
   const addNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected || !noteInput.trim()) return;
+    if (!canMutate || !selected || !noteInput.trim()) return;
     try {
       await apiFetch(`/api/incidents/${selected.id}/notes`, {
         method: "POST",
         body: JSON.stringify({ note: noteInput.trim() }),
       });
       setNoteInput("");
-      await loadIncidents();
+      await triggerSync();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -82,6 +84,7 @@ export default function IncidentsPage() {
 
   const createIncident = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canMutate) return;
     try {
       await apiFetch("/api/incidents", {
         method: "POST",
@@ -98,7 +101,7 @@ export default function IncidentsPage() {
       setNewTitle("");
       setNewIp("");
       setNewDesc("");
-      await loadIncidents();
+      await triggerSync();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -106,10 +109,10 @@ export default function IncidentsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="soc-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Flame className="h-5 w-5 text-rose-400" />
+            <Flame className="h-5 w-5 text-red-400" />
             Incident Management &amp; Response
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
@@ -117,35 +120,53 @@ export default function IncidentsPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowCreate(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-        >
-          <PlusCircle className="h-4 w-4" />
-          Open New Incident
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <AutoSyncBar
+            intervalMs={intervalMs}
+            setIntervalMs={setIntervalMs}
+            isSyncing={isSyncing}
+            lastSyncedAt={lastSyncedAt}
+            countdownSec={countdownSec}
+            onSyncNow={triggerSync}
+          />
+          {canMutate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="soc-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <PlusCircle className="h-4 w-4" />
+              Open New Incident
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-400">
+              <Lock className="h-3.5 w-3.5" /> Read-Only Role
+            </span>
+          )}
+        </div>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 animate-fade-up delay-1">
         <div className="space-y-2.5">
           {incidents.map((inc) => (
             <button
               key={inc.id}
+              type="button"
               onClick={() => setSelected(inc)}
               className={`w-full text-left rounded-2xl border p-4 transition-all cursor-pointer ${
                 selected?.id === inc.id
-                  ? "border-cyan-500/50 bg-cyan-500/10"
-                  : "border-slate-800/80 bg-[#0b1120]/90 hover:border-slate-700"
+                  ? "border-blue-500 bg-[#162238]"
+                  : "border-[#1e293b] bg-[#121a2a] hover:border-[#334155]"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-mono text-cyan-400">
+                <span className="text-xs font-mono text-sky-400">
                   {inc.incident_code}
                 </span>
                 <span
@@ -173,13 +194,13 @@ export default function IncidentsPage() {
           ))}
         </div>
 
-        <div className="lg:col-span-2 rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-6 space-y-5">
+        <div className="lg:col-span-2 soc-card p-6 space-y-5">
           {selected ? (
             <>
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-800/80 pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#1e293b] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-cyan-400">
+                    <span className="text-xs font-mono text-sky-400">
                       {selected.incident_code}
                     </span>
                     <span
@@ -203,7 +224,7 @@ export default function IncidentsPage() {
 
                 <Link
                   href={`/incidents/${selected.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-white shrink-0"
+                  className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold shrink-0"
                 >
                   Full Investigation <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
@@ -214,10 +235,11 @@ export default function IncidentsPage() {
                   <label className="text-slate-400 block mb-1">Investigation Status</label>
                   <select
                     value={selected.status}
+                    disabled={!canMutate}
                     onChange={(e) =>
                       updateIncident(selected.id, { status: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100 disabled:opacity-60"
                   >
                     <option value="open">Open</option>
                     <option value="investigating">Investigating</option>
@@ -230,10 +252,11 @@ export default function IncidentsPage() {
                   <label className="text-slate-400 block mb-1">Assigned Responder</label>
                   <select
                     value={selected.assignee_name}
+                    disabled={!canMutate}
                     onChange={(e) =>
                       updateIncident(selected.id, { assignee_name: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100 disabled:opacity-60"
                   >
                     <option value="Alex Rivera">Alex Rivera (Tier-2 SOC)</option>
                     <option value="Elena Vance">Elena Vance (CISO Admin)</option>
@@ -243,7 +266,7 @@ export default function IncidentsPage() {
 
                 <div>
                   <label className="text-slate-400 block mb-1">Source Indicator</label>
-                  <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-cyan-300">
+                  <div className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-sky-400">
                     {selected.source_ip || "N/A"}
                   </div>
                 </div>
@@ -257,10 +280,10 @@ export default function IncidentsPage() {
                   {(selected.timeline || []).map((entry, idx) => (
                     <div
                       key={idx}
-                      className="rounded-xl border border-slate-800/70 bg-slate-900/40 p-3 text-xs"
+                      className="soc-inset rounded-xl p-3 text-xs"
                     >
                       <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="font-semibold text-cyan-300">{entry.actor}</span>
+                        <span className="font-semibold text-sky-400">{entry.actor}</span>
                         <span className="font-mono">
                           {new Date(entry.ts).toLocaleString()}
                         </span>
@@ -270,21 +293,23 @@ export default function IncidentsPage() {
                   ))}
                 </div>
 
-                <form onSubmit={addNote} className="flex gap-2">
-                  <input
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Append investigation finding or containment note..."
-                    className="flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-100"
-                  />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    Add Note
-                  </button>
-                </form>
+                {canMutate && (
+                  <form onSubmit={addNote} className="flex gap-2">
+                    <input
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                      placeholder="Append investigation finding or containment note..."
+                      className="flex-1 rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Add Note
+                    </button>
+                  </form>
+                )}
               </div>
             </>
           ) : (
@@ -296,10 +321,10 @@ export default function IncidentsPage() {
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={createIncident}
-            className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#0b1120] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[#334155] bg-[#121a2a] p-6 space-y-4 shadow-2xl animate-modal-in"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-white">Create Security Incident</h3>
@@ -318,7 +343,7 @@ export default function IncidentsPage() {
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -329,7 +354,7 @@ export default function IncidentsPage() {
                     onChange={(e) =>
                       setNewSev(e.target.value as "critical" | "high" | "medium" | "low")
                     }
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                   >
                     <option value="critical">Critical</option>
                     <option value="high">High</option>
@@ -342,7 +367,7 @@ export default function IncidentsPage() {
                   <input
                     value={newIp}
                     onChange={(e) => setNewIp(e.target.value)}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                   />
                 </div>
               </div>
@@ -352,7 +377,7 @@ export default function IncidentsPage() {
                   rows={3}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100 resize-none"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100 resize-none"
                 />
               </div>
             </div>
@@ -360,13 +385,13 @@ export default function IncidentsPage() {
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="rounded-xl border border-slate-800 px-4 py-2 text-xs text-slate-300 cursor-pointer"
+                className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-4 py-2 text-xs text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="soc-btn-primary rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
               >
                 Create Incident
               </button>

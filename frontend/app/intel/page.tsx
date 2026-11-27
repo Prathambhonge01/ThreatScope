@@ -14,6 +14,8 @@ import {
 import { apiFetch } from "@/lib/api";
 import { AlertItem, IPIntelligence, SecurityEvent } from "@/lib/types";
 import { formatRelativeTime, severityBadgeClass } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { AutoSyncBar } from "@/components/Motion";
 
 interface IPInspectionResponse {
   intel: IPIntelligence;
@@ -36,9 +38,21 @@ function IntelContent() {
       const list = await apiFetch<IPIntelligence[]>("/api/intel/ips");
       setAllIps(list);
     } catch {
-      // ignore
+      // ignore transient error
     }
   }, []);
+
+  const {
+    intervalMs,
+    setIntervalMs,
+    isSyncing,
+    lastSyncedAt,
+    countdownSec,
+    triggerSync,
+  } = useAutoRefresh(loadRegistry, {
+    defaultIntervalMs: 15000,
+    wsTypes: ["security_event"],
+  });
 
   const inspect = useCallback(
     async (ip: string) => {
@@ -51,14 +65,14 @@ function IntelContent() {
         );
         setInspection(res);
         setQueryIp(ip.trim());
-        await loadRegistry();
+        await triggerSync();
       } catch (err) {
         setError((err as Error).message);
       } finally {
         setLoading(false);
       }
     },
-    [loadRegistry]
+    [triggerSync]
   );
 
   useEffect(() => {
@@ -68,15 +82,26 @@ function IntelContent() {
   const intel = inspection?.intel;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-white flex items-center gap-2">
-          <Globe2 className="h-5 w-5 text-cyan-400" />
-          IP Investigation & Threat Intelligence
-        </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Reputation scoring, geolocation, AbuseIPDB / OTX enrichment, and historical activity correlation.
-        </p>
+    <div className="space-y-5">
+      <div className="soc-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up">
+        <div>
+          <h1 className="text-xl font-bold text-white flex items-center gap-2">
+            <Globe2 className="h-5 w-5 text-blue-400" />
+            IP Investigation &amp; Threat Intelligence
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Reputation scoring, geolocation, AbuseIPDB / OTX enrichment, and historical activity correlation.
+          </p>
+        </div>
+
+        <AutoSyncBar
+          intervalMs={intervalMs}
+          setIntervalMs={setIntervalMs}
+          isSyncing={isSyncing}
+          lastSyncedAt={lastSyncedAt}
+          countdownSec={countdownSec}
+          onSyncNow={triggerSync}
+        />
       </div>
 
       {/* Search & Presets */}
@@ -85,7 +110,7 @@ function IntelContent() {
           e.preventDefault();
           inspect(queryIp);
         }}
-        className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-4 space-y-3"
+        className="soc-card p-4 space-y-3 animate-fade-up delay-1"
       >
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
@@ -95,13 +120,13 @@ function IntelContent() {
               value={queryIp}
               onChange={(e) => setQueryIp(e.target.value)}
               placeholder="Enter IPv4 address (e.g. 185.220.101.42 or 8.8.8.8)..."
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-2.5 text-sm font-mono text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] pl-10 pr-4 py-2.5 text-sm font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50"
+            className="soc-btn-primary rounded-xl px-5 py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             {loading ? "Enriching..." : "Investigate IP"}
           </button>
@@ -115,7 +140,7 @@ function IntelContent() {
                 key={ip}
                 type="button"
                 onClick={() => inspect(ip)}
-                className="font-mono px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/70 text-cyan-300 hover:border-cyan-500/40 cursor-pointer"
+                className="font-mono px-2.5 py-1 rounded-lg border border-[#1e293b] bg-[#0b101b] hover:border-blue-500/40 text-sky-400 cursor-pointer transition-colors"
               >
                 {ip}
               </button>
@@ -125,15 +150,14 @@ function IntelContent() {
       </form>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300">
           {error}
         </div>
       )}
 
-      {/* Inspection Result Card */}
       {intel && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 animate-fade-up delay-2">
+          <div className="soc-card p-5 space-y-4">
             <div className="flex items-start justify-between">
               <div>
                 <div className="text-[11px] font-mono text-slate-400 uppercase">
@@ -144,41 +168,42 @@ function IntelContent() {
                 </div>
               </div>
               {intel.is_malicious ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#2a1219] text-red-400 border border-red-500/40">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   Malicious
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-[#0e2620] text-emerald-400 border border-emerald-500/40">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Clean / Low Risk
                 </span>
               )}
             </div>
 
-            {/* Score Bar */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+            <div className="soc-inset rounded-xl p-3.5">
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="text-slate-400">Threat Reputation Score</span>
                 <span
-                  className={`font-mono font-bold text-base ${intel.reputation_score >= 75
-                      ? "text-rose-400"
+                  className={`font-mono font-bold text-base ${
+                    intel.reputation_score >= 75
+                      ? "text-red-400"
                       : intel.reputation_score >= 45
-                        ? "text-amber-400"
-                        : "text-emerald-400"
-                    }`}
+                      ? "text-amber-400"
+                      : "text-emerald-400"
+                  }`}
                 >
                   {intel.reputation_score}/100
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div className="h-2.5 w-full rounded-full bg-[#1e293b] overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${intel.reputation_score >= 75
-                      ? "bg-rose-500"
+                  className={`h-full rounded-full transition-all duration-700 ease-out ${
+                    intel.reputation_score >= 75
+                      ? "bg-red-500"
                       : intel.reputation_score >= 45
-                        ? "bg-amber-500"
-                        : "bg-emerald-500"
-                    }`}
+                      ? "bg-amber-500"
+                      : "bg-emerald-500"
+                  }`}
                   style={{ width: `${intel.reputation_score}%` }}
                 />
               </div>
@@ -189,23 +214,23 @@ function IntelContent() {
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+              <div className="flex items-center justify-between py-1.5 border-b border-[#1e293b]">
                 <span className="text-slate-400 flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-cyan-400" /> Location
+                  <MapPin className="h-3.5 w-3.5 text-blue-400" /> Location
                 </span>
                 <span className="text-slate-200">
                   {intel.city}, {intel.country} ({intel.country_code})
                 </span>
               </div>
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+              <div className="flex items-center justify-between py-1.5 border-b border-[#1e293b]">
                 <span className="text-slate-400 flex items-center gap-1.5">
-                  <Server className="h-3.5 w-3.5 text-cyan-400" /> ISP / ASN
+                  <Server className="h-3.5 w-3.5 text-blue-400" /> ISP / ASN
                 </span>
                 <span className="text-slate-200 font-mono text-[11px]">
                   {intel.isp} ({intel.asn})
                 </span>
               </div>
-              <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+              <div className="flex items-center justify-between py-1.5 border-b border-[#1e293b]">
                 <span className="text-slate-400 flex items-center gap-1.5">
                   <Flag className="h-3.5 w-3.5 text-amber-400" /> Abuse Reports
                 </span>
@@ -213,7 +238,7 @@ function IntelContent() {
               </div>
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-slate-400">Intel Source</span>
-                <span className="font-mono text-[11px] text-cyan-300">{intel.source}</span>
+                <span className="font-mono text-[11px] text-sky-400">{intel.source}</span>
               </div>
             </div>
 
@@ -222,7 +247,7 @@ function IntelContent() {
                 {intel.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
+                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#0b101b] text-slate-300 border border-[#1e293b]"
                   >
                     #{tag}
                   </span>
@@ -231,8 +256,7 @@ function IntelContent() {
             )}
           </div>
 
-          {/* Correlated Events */}
-          <div className="lg:col-span-2 rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 flex flex-col">
+          <div className="lg:col-span-2 soc-card p-5 flex flex-col">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-semibold text-white">
                 Related Telemetry Events ({inspection?.related_events.length || 0})
@@ -251,7 +275,7 @@ function IntelContent() {
                 {inspection?.related_events.map((ev) => (
                   <div
                     key={ev.id}
-                    className="rounded-xl border border-slate-800/70 bg-slate-900/40 p-3 flex items-center justify-between gap-3"
+                    className="soc-inset rounded-xl p-3 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -289,14 +313,13 @@ function IntelContent() {
         </div>
       )}
 
-      {/* Tracked IP Registry */}
-      <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5">
+      <div className="soc-card p-5 animate-fade-up delay-3">
         <h3 className="text-sm font-semibold text-white mb-3">
-          Tracked IP Intelligence Registry
+          Tracked IP Intelligence Registry ({allIps.length})
         </h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 text-[11px] uppercase font-mono text-slate-400">
+            <thead className="border-b border-[#1e293b] text-[11px] uppercase font-mono text-slate-400">
               <tr>
                 <th className="py-2.5 px-3">IP Address</th>
                 <th className="py-2.5 px-3">Reputation</th>
@@ -306,22 +329,22 @@ function IntelContent() {
                 <th className="py-2.5 px-3 text-right">Reports</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[#1e293b]">
               {allIps.map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => inspect(item.ip_address)}
-                  className="hover:bg-slate-900/50 cursor-pointer transition-colors"
+                  className="hover:bg-[#172033] cursor-pointer transition-colors"
                 >
-                  <td className="py-2.5 px-3 font-mono text-cyan-300">{item.ip_address}</td>
+                  <td className="py-2.5 px-3 font-mono text-sky-400">{item.ip_address}</td>
                   <td className="py-2.5 px-3 font-mono font-semibold">
                     <span
                       className={
                         item.reputation_score >= 75
-                          ? "text-rose-400"
+                          ? "text-red-400"
                           : item.reputation_score >= 45
-                            ? "text-amber-400"
-                            : "text-emerald-400"
+                          ? "text-amber-400"
+                          : "text-emerald-400"
                       }
                     >
                       {item.reputation_score}/100
@@ -354,4 +377,3 @@ export default function IntelPage() {
     </Suspense>
   );
 }
-

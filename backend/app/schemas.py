@@ -34,6 +34,7 @@ class UserOut(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    expected_role: Optional[Literal["admin", "analyst", "viewer"]] = None
 
 
 class TokenResponse(BaseModel):

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -11,14 +11,18 @@ import {
   X,
   ExternalLink,
   Download,
+  Lock,
 } from "lucide-react";
 import { apiFetch, getExportUrl } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { SecurityEvent } from "@/lib/types";
 import {
   formatRelativeTime,
   severityBadgeClass,
   statusBadgeClass,
 } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { AutoSyncBar } from "@/components/Motion";
 import { AnalystAgentPanel } from "@/components/AnalystAgentPanel";
 
 const SAMPLE_LINUX_LOG = `Nov 27 10:12:01 auth-01 sshd[4412]: Failed password for admin from 203.0.113.25 port 55122 ssh2
@@ -28,9 +32,27 @@ Nov 27 10:12:12 auth-01 sshd[4415]: Failed password for admin from 203.0.113.25 
 
 const SAMPLE_WINDOWS_JSON = JSON.stringify(
   [
-    { EventID: 4625, IpAddress: "185.220.101.42", TargetUserName: "administrator", WorkstationName: "DC-01", Channel: "windows-security" },
-    { EventID: 4625, IpAddress: "185.220.101.42", TargetUserName: "administrator", WorkstationName: "DC-01", Channel: "windows-security" },
-    { EventID: 4672, IpAddress: "218.92.0.157", TargetUserName: "svc_backup", WorkstationName: "APP-02", Channel: "windows-security" },
+    {
+      EventID: 4625,
+      IpAddress: "185.220.101.42",
+      TargetUserName: "administrator",
+      WorkstationName: "DC-01",
+      Channel: "windows-security",
+    },
+    {
+      EventID: 4625,
+      IpAddress: "185.220.101.42",
+      TargetUserName: "administrator",
+      WorkstationName: "DC-01",
+      Channel: "windows-security",
+    },
+    {
+      EventID: 4672,
+      IpAddress: "218.92.0.157",
+      TargetUserName: "svc_backup",
+      WorkstationName: "APP-02",
+      Channel: "windows-security",
+    },
   ],
   null,
   2
@@ -41,6 +63,7 @@ const SAMPLE_CSV = `source_ip,event_type,username,endpoint,source_system
 45.155.205.91,port_scan,scanner,/:22_443_5432,perimeter-fw`;
 
 export default function EventsPage() {
+  const { canMutate } = useAuth();
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [severity, setSeverity] = useState("all");
   const [eventType, setEventType] = useState("all");
@@ -51,7 +74,6 @@ export default function EventsPage() {
   const [error, setError] = useState<string | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
 
-  // Single event ingest state
   const [formIp, setFormIp] = useState("185.220.101.42");
   const [formType, setFormType] = useState("failed_login");
   const [formUser, setFormUser] = useState("admin");
@@ -59,7 +81,6 @@ export default function EventsPage() {
   const [formDesc, setFormDesc] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Bulk log import state
   const [importFmt, setImportFmt] = useState<"auto" | "csv" | "json" | "syslog">("auto");
   const [importSystem, setImportSystem] = useState("lab-logs");
   const [importContent, setImportContent] = useState(SAMPLE_LINUX_LOG);
@@ -79,20 +100,17 @@ export default function EventsPage() {
     }
   }, [severity, eventType, search]);
 
-  useEffect(() => {
-    loadEvents();
-  }, [loadEvents]);
-
-  useEffect(() => {
-    const onWs = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
-      if (detail?.type === "security_event") {
-        loadEvents();
-      }
-    };
-    window.addEventListener("threatscope:ws", onWs);
-    return () => window.removeEventListener("threatscope:ws", onWs);
-  }, [loadEvents]);
+  const {
+    intervalMs,
+    setIntervalMs,
+    isSyncing,
+    lastSyncedAt,
+    countdownSec,
+    triggerSync,
+  } = useAutoRefresh(loadEvents, {
+    defaultIntervalMs: 10000,
+    wsTypes: ["security_event"],
+  });
 
   const handleIngest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,7 +129,7 @@ export default function EventsPage() {
       });
       setShowIngest(false);
       setFormDesc("");
-      await loadEvents();
+      await triggerSync();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -141,7 +159,7 @@ export default function EventsPage() {
       setImportNotice(
         `Normalized & analyzed ${res.processed} log(s) in ${res.detection_latency_ms}ms — ${res.alerts_generated} alert(s), ${res.incidents_created} incident(s) generated.`
       );
-      await loadEvents();
+      await triggerSync();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -164,59 +182,77 @@ export default function EventsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="soc-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up">
         <div>
           <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Activity className="h-5 w-5 text-cyan-400" />
-            Security Events & Log Ingestion
+            <Activity className="h-5 w-5 text-blue-400" />
+            Security Events &amp; Log Ingestion
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Import CSV, JSON, Linux auth, or Windows Security logs; normalize and evaluate against detection rules.
+            Automatically synced log stream. Import CSV, JSON, Linux auth, or Windows Security logs.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <AutoSyncBar
+            intervalMs={intervalMs}
+            setIntervalMs={setIntervalMs}
+            isSyncing={isSyncing}
+            lastSyncedAt={lastSyncedAt}
+            countdownSec={countdownSec}
+            onSyncNow={triggerSync}
+          />
           <a
             href={getExportUrl("csv")}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 text-xs text-slate-300 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-3.5 py-2 text-xs text-slate-200 transition-colors"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
           </a>
-          <button
-            onClick={() => setShowImport(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 px-3.5 py-2 text-xs font-semibold text-cyan-300 cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Import Logs (CSV/JSON)
-          </button>
-          <button
-            onClick={() => setShowIngest(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-          >
-            <PlusCircle className="h-3.5 w-3.5" />
-            Ingest Event
-          </button>
+          {canMutate ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-blue-500/40 px-3.5 py-2 text-xs font-semibold text-blue-300 cursor-pointer transition-colors"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import Logs
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowIngest(true)}
+                className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <PlusCircle className="h-3.5 w-3.5" />
+                Ingest Event
+              </button>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-400">
+              <Lock className="h-3.5 w-3.5" /> Read-Only Role
+            </span>
+          )}
         </div>
       </div>
 
       {importNotice && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300 flex items-center justify-between">
+        <div className="rounded-xl border border-emerald-500/35 bg-[#0e2620] px-4 py-2.5 text-xs text-emerald-300 flex items-center justify-between animate-fade-up">
           <span>{importNotice}</span>
-          <button onClick={() => setImportNotice(null)} className="cursor-pointer">
+          <button type="button" onClick={() => setImportNotice(null)} className="cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300">
           {error}
         </div>
       )}
 
       {/* Filter Bar */}
-      <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-4 flex flex-wrap items-center gap-3">
+      <div className="soc-card p-4 flex flex-wrap items-center gap-3 animate-fade-up delay-1">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="h-4 w-4 text-slate-500 absolute left-3 top-2.5" />
           <input
@@ -224,14 +260,14 @@ export default function EventsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search IP, username, endpoint, source system, or rule..."
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 pl-9 pr-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+            className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] pl-9 pr-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
           />
         </div>
 
         <select
           value={severity}
           onChange={(e) => setSeverity(e.target.value)}
-          className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+          className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
         >
           <option value="all">All Severities</option>
           <option value="critical">Critical</option>
@@ -243,7 +279,7 @@ export default function EventsPage() {
         <select
           value={eventType}
           onChange={(e) => setEventType(e.target.value)}
-          className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+          className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
         >
           <option value="all">All Event Types</option>
           <option value="failed_login">Failed Login</option>
@@ -257,13 +293,13 @@ export default function EventsPage() {
       </div>
 
       {/* Events Table */}
-      <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 overflow-hidden">
+      <div className="soc-card overflow-hidden animate-fade-up delay-2">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-800 bg-slate-900/60 text-[11px] uppercase font-mono text-slate-400">
+            <thead className="border-b border-[#1e293b] bg-[#0d1320] text-[11px] uppercase font-mono text-slate-400">
               <tr>
                 <th className="px-4 py-3">Severity</th>
-                <th className="px-4 py-3">Source IP & Geo</th>
+                <th className="px-4 py-3">Source IP &amp; Geo</th>
                 <th className="px-4 py-3">Source System</th>
                 <th className="px-4 py-3">Event Type</th>
                 <th className="px-4 py-3">Target / User</th>
@@ -272,12 +308,12 @@ export default function EventsPage() {
                 <th className="px-4 py-3 text-right">Time</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-[#1e293b]">
               {events.map((ev) => (
                 <tr
                   key={ev.id}
                   onClick={() => setSelected(ev)}
-                  className="hover:bg-slate-900/50 cursor-pointer transition-colors"
+                  className="hover:bg-[#172033] cursor-pointer transition-colors"
                 >
                   <td className="px-4 py-3">
                     <span
@@ -289,7 +325,7 @@ export default function EventsPage() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-mono text-cyan-300">{ev.source_ip}</div>
+                    <div className="font-mono text-sky-400">{ev.source_ip}</div>
                     <div className="text-[10px] text-slate-500">
                       {ev.city}, {ev.country_code}
                     </div>
@@ -306,9 +342,7 @@ export default function EventsPage() {
                     </div>
                     <div className="text-[10px] text-slate-500">user: {ev.username}</div>
                   </td>
-                  <td className="px-4 py-3 font-mono font-bold text-slate-100">
-                    {ev.risk_score}
-                  </td>
+                  <td className="px-4 py-3 font-mono font-bold text-white">{ev.risk_score}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
@@ -330,11 +364,11 @@ export default function EventsPage() {
 
       {/* Event Detail + AI Analyst Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0b1120] p-6 space-y-4 shadow-2xl my-8">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#334155] bg-[#121a2a] p-6 space-y-4 shadow-2xl my-8 animate-modal-in">
             <div className="flex items-start justify-between">
               <div>
-                <div className="text-[11px] font-mono text-cyan-400 uppercase">
+                <div className="text-[11px] font-mono text-sky-400 uppercase">
                   Normalized Event #{selected.id} • {selected.source_system} • Risk{" "}
                   {selected.risk_score}/100
                 </div>
@@ -343,6 +377,7 @@ export default function EventsPage() {
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelected(null)}
                 className="text-slate-400 hover:text-white cursor-pointer"
               >
@@ -351,17 +386,17 @@ export default function EventsPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+              <div className="soc-inset rounded-xl p-3">
                 <div className="text-slate-400">Source IP</div>
-                <div className="font-mono text-cyan-300 mt-0.5">{selected.source_ip}</div>
+                <div className="font-mono text-sky-400 mt-0.5">{selected.source_ip}</div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+              <div className="soc-inset rounded-xl p-3">
                 <div className="text-slate-400">Destination IP</div>
                 <div className="font-mono text-slate-200 mt-0.5">
                   {selected.destination_ip || "10.0.1.10"}
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3">
+              <div className="soc-inset rounded-xl p-3">
                 <div className="text-slate-400">Origin Location</div>
                 <div className="text-slate-100 mt-0.5">
                   {selected.city}, {selected.country_code}
@@ -369,8 +404,8 @@ export default function EventsPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 text-xs space-y-1">
-              <div className="text-slate-400 font-medium">Detection Rule & Summary</div>
+            <div className="soc-inset rounded-xl p-3 text-xs space-y-1">
+              <div className="text-slate-400 font-medium">Detection Rule &amp; Summary</div>
               <div className="text-amber-300 font-mono">{selected.rule_triggered}</div>
               <p className="text-slate-300 pt-1">{selected.description}</p>
             </div>
@@ -380,7 +415,7 @@ export default function EventsPage() {
             <div className="flex justify-end gap-2">
               <Link
                 href={`/intel?ip=${encodeURIComponent(selected.source_ip)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-white"
+                className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 Investigate IP <ExternalLink className="h-3.5 w-3.5" />
               </Link>
@@ -389,16 +424,16 @@ export default function EventsPage() {
         </div>
       )}
 
-      {/* Bulk Log Import & Normalization Modal */}
+      {/* Bulk Log Import Modal */}
       {showImport && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleImport}
-            className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0b1120] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-2xl rounded-2xl border border-[#334155] bg-[#121a2a] p-6 space-y-4 shadow-2xl animate-modal-in"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <Upload className="h-4 w-4 text-cyan-400" />
+                <Upload className="h-4 w-4 text-blue-400" />
                 Import &amp; Normalize Security Logs
               </div>
               <button
@@ -419,7 +454,7 @@ export default function EventsPage() {
                   setImportSystem("linux-auth");
                   setImportContent(SAMPLE_LINUX_LOG);
                 }}
-                className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-cyan-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-[#1e293b] bg-[#0b101b] hover:border-blue-500/40 text-blue-300 cursor-pointer"
               >
                 Linux sshd Brute-Force
               </button>
@@ -430,7 +465,7 @@ export default function EventsPage() {
                   setImportSystem("windows-security");
                   setImportContent(SAMPLE_WINDOWS_JSON);
                 }}
-                className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-cyan-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-[#1e293b] bg-[#0b101b] hover:border-blue-500/40 text-blue-300 cursor-pointer"
               >
                 Windows EventID 4625/4672
               </button>
@@ -441,7 +476,7 @@ export default function EventsPage() {
                   setImportSystem("nginx-waf");
                   setImportContent(SAMPLE_CSV);
                 }}
-                className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-cyan-300 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-[#1e293b] bg-[#0b101b] hover:border-blue-500/40 text-blue-300 cursor-pointer"
               >
                 CSV Web / FW Logs
               </button>
@@ -455,7 +490,7 @@ export default function EventsPage() {
                   onChange={(e) =>
                     setImportFmt(e.target.value as "auto" | "csv" | "json" | "syslog")
                   }
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                 >
                   <option value="auto">Auto-detect</option>
                   <option value="csv">CSV</option>
@@ -468,7 +503,7 @@ export default function EventsPage() {
                 <input
                   value={importSystem}
                   onChange={(e) => setImportSystem(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -477,7 +512,7 @@ export default function EventsPage() {
                   type="file"
                   accept=".csv,.json,.log,.txt"
                   onChange={handleFileUpload}
-                  className="w-full text-[11px] text-slate-400 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2.5 file:py-1.5 file:text-xs file:text-slate-200"
+                  className="w-full text-[11px] text-slate-400 file:mr-2 file:rounded-lg file:border-0 file:bg-[#1e293b] file:px-2.5 file:py-1.5 file:text-xs file:text-slate-200"
                 />
               </div>
             </div>
@@ -489,7 +524,7 @@ export default function EventsPage() {
                 rows={7}
                 value={importContent}
                 onChange={(e) => setImportContent(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-200 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] p-3 font-mono text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -497,14 +532,14 @@ export default function EventsPage() {
               <button
                 type="button"
                 onClick={() => setShowImport(false)}
-                className="rounded-xl border border-slate-800 px-4 py-2 text-xs text-slate-300 cursor-pointer"
+                className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-4 py-2 text-xs text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                className="soc-btn-primary rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {submitting ? "Normalizing & Detecting..." : "Import & Run Detection Rules"}
               </button>
@@ -515,14 +550,14 @@ export default function EventsPage() {
 
       {/* Single Event Ingest Modal */}
       {showIngest && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <form
             onSubmit={handleIngest}
-            className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#0b1120] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border border-[#334155] bg-[#121a2a] p-6 space-y-4 shadow-2xl animate-modal-in"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <ShieldAlert className="h-4 w-4 text-cyan-400" />
+                <ShieldAlert className="h-4 w-4 text-blue-400" />
                 Ingest Security Event
               </div>
               <button
@@ -541,7 +576,7 @@ export default function EventsPage() {
                   required
                   value={formIp}
                   onChange={(e) => setFormIp(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -549,7 +584,7 @@ export default function EventsPage() {
                 <select
                   value={formType}
                   onChange={(e) => setFormType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                 >
                   <option value="failed_login">Failed Login</option>
                   <option value="port_scan">Port Scan</option>
@@ -565,7 +600,7 @@ export default function EventsPage() {
                   <input
                     value={formUser}
                     onChange={(e) => setFormUser(e.target.value)}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                   />
                 </div>
                 <div>
@@ -573,7 +608,7 @@ export default function EventsPage() {
                   <input
                     value={formEndpoint}
                     onChange={(e) => setFormEndpoint(e.target.value)}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                   />
                 </div>
               </div>
@@ -583,7 +618,7 @@ export default function EventsPage() {
                   rows={2}
                   value={formDesc}
                   onChange={(e) => setFormDesc(e.target.value)}
-                  className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100 resize-none"
+                  className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100 resize-none"
                 />
               </div>
             </div>
@@ -592,14 +627,14 @@ export default function EventsPage() {
               <button
                 type="button"
                 onClick={() => setShowIngest(false)}
-                className="rounded-xl border border-slate-800 px-4 py-2 text-xs text-slate-300 cursor-pointer"
+                className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-4 py-2 text-xs text-slate-300 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded-xl bg-cyan-600 hover:bg-cyan-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                className="soc-btn-primary rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {submitting ? "Scoring..." : "Run Detection & Ingest"}
               </button>

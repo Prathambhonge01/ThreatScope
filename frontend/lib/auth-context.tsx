@@ -8,15 +8,20 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   isDemoSession: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, fullName: string, password: string, role: "analyst" | "viewer") => Promise<void>;
+  canMutate: boolean;
+  isAdmin: boolean;
+  login: (email: string, password: string, expectedRole?: UserRole) => Promise<void>;
+  register: (
+    email: string,
+    fullName: string,
+    password: string,
+    role: "analyst" | "viewer"
+  ) => Promise<void>;
   switchDemoRole: (role: UserRole) => Promise<void>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-const SIGNED_OUT_KEY = "threatscope_explicit_logout";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -31,23 +36,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const me = await apiFetch<User>("/api/auth/me");
         setUser(me);
         setIsDemoSession(localStorage.getItem("threatscope_demo_mode") === "1");
-        return;
-      }
-
-      // If visitor hasn't explicitly signed out, auto-initialize a Demo Analyst SOC session
-      if (localStorage.getItem(SIGNED_OUT_KEY) !== "1") {
-        const res = await apiFetch<{ access_token: string; user: User }>(
-          "/api/auth/demo-session?role=analyst",
-          { method: "POST" }
-        );
-        setStoredToken(res.access_token);
-        localStorage.setItem("threatscope_demo_mode", "1");
-        setUser(res.user);
-        setIsDemoSession(true);
+      } else {
+        setUser(null);
       }
     } catch {
       setStoredToken(null);
+      localStorage.removeItem("threatscope_demo_mode");
       setUser(null);
+      setIsDemoSession(false);
     } finally {
       setLoading(false);
     }
@@ -57,12 +53,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     bootstrapAuth();
   }, [bootstrapAuth]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, expectedRole?: UserRole) => {
     const res = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(expectedRole ? { expected_role: expectedRole } : {}),
+      }),
     });
-    localStorage.removeItem(SIGNED_OUT_KEY);
     localStorage.removeItem("threatscope_demo_mode");
     setStoredToken(res.access_token);
     setUser(res.user);
@@ -79,7 +78,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       method: "POST",
       body: JSON.stringify({ email, full_name: fullName, password, role }),
     });
-    localStorage.removeItem(SIGNED_OUT_KEY);
     localStorage.removeItem("threatscope_demo_mode");
     setStoredToken(res.access_token);
     setUser(res.user);
@@ -91,24 +89,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       `/api/auth/demo-session?role=${role}`,
       { method: "POST" }
     );
-    localStorage.removeItem(SIGNED_OUT_KEY);
     localStorage.setItem("threatscope_demo_mode", "1");
     setStoredToken(res.access_token);
     setUser(res.user);
     setIsDemoSession(true);
+    window.dispatchEvent(new CustomEvent("threatscope:sync-now"));
   };
 
   const logout = () => {
-    localStorage.setItem(SIGNED_OUT_KEY, "1");
     localStorage.removeItem("threatscope_demo_mode");
     setStoredToken(null);
     setUser(null);
     setIsDemoSession(false);
   };
 
+  const canMutate = user?.role === "admin" || user?.role === "analyst";
+  const isAdmin = user?.role === "admin";
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, isDemoSession, login, register, switchDemoRole, logout }}
+      value={{
+        user,
+        loading,
+        isDemoSession,
+        canMutate,
+        isAdmin,
+        login,
+        register,
+        switchDemoRole,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>
@@ -120,4 +130,3 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
 }
-

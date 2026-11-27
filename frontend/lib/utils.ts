@@ -18,19 +18,18 @@ export function formatRelativeTime(iso: string): string {
 }
 
 /**
- * Restrained SOC badge palette: reserve red strictly for critical threats,
- * and keep high/medium/low restrained and legible.
+ * Crisp solid-surface badge classes aligned with ThreatScope's SOC severity hierarchy.
  */
 export function severityBadgeClass(severity: string): string {
   switch (severity.toLowerCase()) {
     case "critical":
-      return "bg-rose-500/15 text-rose-400 border-rose-500/40";
+      return "bg-[#2a1219] text-red-400 border-red-500/40";
     case "high":
-      return "bg-orange-500/15 text-orange-300 border-orange-500/35";
+      return "bg-[#271d0f] text-amber-300 border-amber-500/40";
     case "medium":
-      return "bg-indigo-500/12 text-indigo-300 border-indigo-500/25";
+      return "bg-[#0f2238] text-sky-300 border-sky-500/35";
     default:
-      return "bg-slate-800/80 text-slate-400 border-slate-700/60";
+      return "bg-[#151e2e] text-slate-300 border-slate-700";
   }
 }
 
@@ -38,17 +37,17 @@ export function statusBadgeClass(status: string): string {
   switch (status.toLowerCase()) {
     case "open":
     case "needs_review":
-      return "bg-amber-500/12 text-amber-300 border-amber-500/30";
+      return "bg-[#271d0f] text-amber-300 border-amber-500/40";
     case "investigating":
     case "acknowledged":
-      return "bg-cyan-500/12 text-cyan-300 border-cyan-500/30";
+      return "bg-[#0f2238] text-sky-300 border-sky-500/35";
     case "contained":
     case "blocked":
-      return "bg-slate-800 text-slate-200 border-slate-700";
+      return "bg-[#1b1933] text-indigo-300 border-indigo-500/35";
     case "resolved":
     case "approved":
-      return "bg-emerald-500/12 text-emerald-400 border-emerald-500/30";
+      return "bg-[#0e2620] text-emerald-400 border-emerald-500/40";
     default:
-      return "bg-slate-900 text-slate-400 border-slate-800";
+      return "bg-[#151e2e] text-slate-400 border-slate-700";
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import Link from "next/link";
 import {
   Bot,
@@ -12,10 +12,14 @@ import {
   Download,
   ShieldCheck,
   ExternalLink,
+  Lock,
 } from "lucide-react";
 import { apiFetch, getApiUrl } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import { formatRelativeTime, severityBadgeClass, statusBadgeClass } from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { AutoSyncBar } from "@/components/Motion";
 
 interface AgentStatusResponse {
   active_engine: string;
@@ -28,6 +32,7 @@ interface AgentStatusResponse {
 }
 
 export default function AnalystWorkspacePage() {
+  const { canMutate } = useAuth();
   const [statusInfo, setStatusInfo] = useState<AgentStatusResponse | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -65,9 +70,17 @@ export default function AnalystWorkspacePage() {
     }
   }, [targetId]);
 
-  useEffect(() => {
-    loadWorkspace();
-  }, [loadWorkspace]);
+  const {
+    intervalMs,
+    setIntervalMs,
+    isSyncing,
+    lastSyncedAt,
+    countdownSec,
+    triggerSync,
+  } = useAutoRefresh(loadWorkspace, {
+    defaultIntervalMs: 15000,
+    wsTypes: ["alert", "incident"],
+  });
 
   const handleTargetTypeChange = (next: "alert" | "incident" | "event" | "ip") => {
     setTargetType(next);
@@ -78,6 +91,7 @@ export default function AnalystWorkspacePage() {
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canMutate) return;
     setRunning(true);
     setError(null);
     setCreatedIncident(null);
@@ -102,6 +116,7 @@ export default function AnalystWorkspacePage() {
   };
 
   const handleApprove = async (runId: number) => {
+    if (!canMutate) return;
     setError(null);
     try {
       const res = await apiFetch<{ agent_run: AgentRun; incident?: Incident | null }>(
@@ -117,6 +132,7 @@ export default function AnalystWorkspacePage() {
   };
 
   const handleDismiss = async (runId: number) => {
+    if (!canMutate) return;
     try {
       const updated = await apiFetch<AgentRun>(`/api/agent/runs/${runId}/dismiss`, {
         method: "POST",
@@ -131,11 +147,10 @@ export default function AnalystWorkspacePage() {
   const risk = selectedRun?.draft_incident?.risk_assessment;
 
   return (
-    <div className="space-y-6">
-      {/* Top Status Banner */}
-      <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="soc-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 animate-fade-up">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-cyan-400 uppercase">
+          <div className="flex items-center gap-2 text-xs font-mono text-indigo-400 uppercase">
             <Bot className="h-4 w-4" />
             AI Security Analyst Agent
           </div>
@@ -143,40 +158,48 @@ export default function AnalystWorkspacePage() {
             Controlled SOC Investigation Copilot
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Correlates alerts, inspects IP reputation, checks post-failure logins, assesses risk, and drafts incident reports for human approval.
+            Correlates alerts, inspects IP reputation, checks post-failure logins, assesses risk, and drafts incident reports.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2 flex items-center gap-2">
-            <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+          <AutoSyncBar
+            intervalMs={intervalMs}
+            setIntervalMs={setIntervalMs}
+            isSyncing={isSyncing}
+            lastSyncedAt={lastSyncedAt}
+            countdownSec={countdownSec}
+            onSyncNow={triggerSync}
+          />
+          <div className="soc-inset rounded-xl px-3.5 py-2 flex items-center gap-2">
+            <Cpu className="h-3.5 w-3.5 text-indigo-400" />
             <span className="text-slate-400">Engine:</span>
             <span className="font-mono text-slate-200">
               {statusInfo?.active_engine || "Loading..."}
             </span>
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2 font-mono text-slate-300">
-            {statusInfo?.tools.length || 11} allowlisted tools
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-3.5 py-2 font-mono text-slate-300">
-            {statusInfo?.total_runs ?? runs.length} audited runs
+          <div className="soc-inset rounded-xl px-3.5 py-2 font-mono text-slate-300">
+            {statusInfo?.tools.length || 11} tools • {statusInfo?.total_runs ?? runs.length} runs
           </div>
         </div>
       </div>
 
+      {!canMutate && (
+        <div className="rounded-xl border border-[#1e293b] bg-[#121a2a] px-4 py-2.5 text-xs text-slate-300 flex items-center gap-2">
+          <Lock className="h-3.5 w-3.5 text-emerald-400" />
+          Signed in as <strong className="uppercase font-mono text-emerald-300">Viewer</strong> — you can review and export historical AI runs, while triggering or approving runs requires Analyst or Admin privileges.
+        </div>
+      )}
+
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+        <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left Column: Launchpad & Allowlisted Tool Registry */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 animate-fade-up delay-1">
         <div className="space-y-4">
-          <form
-            onSubmit={handleRun}
-            className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 space-y-4"
-          >
+          <form onSubmit={handleRun} className="soc-card p-5 space-y-4">
             <h2 className="text-sm font-semibold text-white">Launch Investigation</h2>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -194,8 +217,8 @@ export default function AnalystWorkspacePage() {
                   onClick={() => handleTargetTypeChange(opt.id)}
                   className={`py-2 px-2.5 rounded-xl border font-medium transition-colors cursor-pointer ${
                     targetType === opt.id
-                      ? "bg-cyan-500/15 text-cyan-300 border-cyan-500/40"
-                      : "bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200"
+                      ? "bg-blue-600 text-white border-blue-500"
+                      : "bg-[#0b101b] text-slate-400 border-[#1e293b] hover:text-slate-200"
                   }`}
                 >
                   {opt.label}
@@ -210,7 +233,7 @@ export default function AnalystWorkspacePage() {
                   <select
                     value={targetId}
                     onChange={(e) => setTargetId(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                   >
                     {alerts.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -227,7 +250,7 @@ export default function AnalystWorkspacePage() {
                   <select
                     value={targetId}
                     onChange={(e) => setTargetId(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                   >
                     {incidents.map((inc) => (
                       <option key={inc.id} value={inc.id}>
@@ -244,7 +267,7 @@ export default function AnalystWorkspacePage() {
                   <select
                     value={targetId}
                     onChange={(e) => setTargetId(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-slate-100"
                   >
                     {events.map((ev) => (
                       <option key={ev.id} value={ev.id}>
@@ -263,7 +286,7 @@ export default function AnalystWorkspacePage() {
                     value={targetIp}
                     onChange={(e) => setTargetIp(e.target.value)}
                     placeholder="e.g. 203.0.113.25"
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-slate-100"
+                    className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 font-mono text-slate-100"
                   />
                 </>
               )}
@@ -275,34 +298,37 @@ export default function AnalystWorkspacePage() {
                 rows={3}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="e.g. Check whether any successful login followed repeated failures and summarize containment steps..."
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-slate-100 resize-none"
+                placeholder="e.g. Check whether any successful login followed repeated failures..."
+                className="w-full rounded-xl border border-[#1e293b] bg-[#0b101b] p-2.5 text-slate-100 resize-none"
               />
             </div>
 
             <button
               type="submit"
-              disabled={running}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 py-2.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+              disabled={running || !canMutate}
+              className="w-full soc-btn-primary inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {running ? "Executing Controlled Tools..." : "Run AI Security Analyst"}
+              {running
+                ? "Executing Controlled Tools..."
+                : canMutate
+                ? "Run AI Security Analyst"
+                : "Analyst Role Required"}
             </button>
           </form>
 
-          {/* Allowlisted Python Tools */}
-          <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 space-y-2.5">
+          <div className="soc-card p-5 space-y-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-white">
-              <Wrench className="h-4 w-4 text-cyan-400" />
+              <Wrench className="h-4 w-4 text-blue-400" />
               Controlled Python Tool Allowlist
             </div>
             <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
               {(statusInfo?.tools || []).map((t) => (
                 <div
                   key={t.name}
-                  className="rounded-lg border border-slate-800/70 bg-slate-950/70 px-2.5 py-1.5 text-[11px]"
+                  className="soc-inset rounded-lg px-2.5 py-1.5 text-[11px]"
                 >
-                  <span className="font-mono text-cyan-400">{t.name}</span>
+                  <span className="font-mono text-sky-400">{t.name}</span>
                   <div className="text-slate-400">{t.purpose}</div>
                 </div>
               ))}
@@ -310,10 +336,9 @@ export default function AnalystWorkspacePage() {
           </div>
         </div>
 
-        {/* Right 2 Columns: Investigation Briefing & Audit History */}
         <div className="lg:col-span-2 space-y-4">
           {createdIncident && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300 flex items-center justify-between">
+            <div className="rounded-xl border border-emerald-500/35 bg-[#0e2620] px-4 py-3 text-xs text-emerald-300 flex items-center justify-between animate-fade-up">
               <span>
                 Analyst approved recommendation: Incident{" "}
                 <strong className="font-mono">{createdIncident.incident_code}</strong> is now open.
@@ -328,11 +353,11 @@ export default function AnalystWorkspacePage() {
           )}
 
           {selectedRun ? (
-            <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+            <div className="soc-card p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1e293b] pb-4">
                 <div>
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="font-mono text-cyan-400">Run #{selectedRun.id}</span>
+                    <span className="font-mono text-sky-400">Run #{selectedRun.id}</span>
                     <span
                       className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
                         selectedRun.status
@@ -353,15 +378,16 @@ export default function AnalystWorkspacePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={getApiUrl(`/api/agent/runs/${selectedRun.id}/report`)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:bg-[#172033] px-3 py-1.5 text-xs font-medium text-slate-200"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export Report (.md)
                   </a>
 
-                  {selectedRun.status === "needs_review" && (
+                  {canMutate && selectedRun.status === "needs_review" && (
                     <>
                       <button
+                        type="button"
                         onClick={() => handleApprove(selectedRun.id)}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
                       >
@@ -369,8 +395,9 @@ export default function AnalystWorkspacePage() {
                         Approve &amp; Open Incident
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDismiss(selectedRun.id)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-300 cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-1.5 text-xs text-slate-300 cursor-pointer"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Dismiss
@@ -381,7 +408,7 @@ export default function AnalystWorkspacePage() {
               </div>
 
               {risk && (
-                <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="soc-inset rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="text-slate-400">Evidence-Based Risk:</span>
                     <span className="font-mono font-bold text-white">{risk.score}/100</span>
@@ -397,7 +424,7 @@ export default function AnalystWorkspacePage() {
                     {risk.factors.map((f, i) => (
                       <span
                         key={i}
-                        className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700"
+                        className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#121a2a] text-slate-300 border border-[#1e293b]"
                       >
                         {f}
                       </span>
@@ -406,7 +433,7 @@ export default function AnalystWorkspacePage() {
                 </div>
               )}
 
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
+              <div className="soc-inset rounded-xl p-4 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
                 {selectedRun.summary}
               </div>
 
@@ -418,10 +445,7 @@ export default function AnalystWorkspacePage() {
                   </div>
                   <ul className="space-y-1.5 text-xs text-slate-300">
                     {selectedRun.recommendations.map((rec, i) => (
-                      <li
-                        key={i}
-                        className="rounded-xl border border-slate-800/70 bg-slate-900/40 px-3.5 py-2.5"
-                      >
+                      <li key={i} className="soc-inset rounded-xl px-3.5 py-2.5">
                         {rec}
                       </li>
                     ))}
@@ -432,16 +456,16 @@ export default function AnalystWorkspacePage() {
               {selectedRun.tool_calls && (
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    <Wrench className="h-4 w-4 text-cyan-400" />
+                    <Wrench className="h-4 w-4 text-blue-400" />
                     Tool Execution Audit Trace ({selectedRun.tool_calls.length} calls)
                   </div>
                   <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                     {selectedRun.tool_calls.map((tc, i) => (
                       <div
                         key={i}
-                        className="rounded-xl border border-slate-800/70 bg-slate-950 px-3 py-2 text-[11px] font-mono"
+                        className="soc-inset rounded-xl px-3 py-2 text-[11px] font-mono"
                       >
-                        <span className="text-cyan-400">{tc.tool}</span>
+                        <span className="text-sky-400">{tc.tool}</span>
                         <span className="text-slate-500">({JSON.stringify(tc.args)})</span>
                         <div className="text-slate-300 font-sans mt-0.5">{tc.result_summary}</div>
                       </div>
@@ -451,13 +475,12 @@ export default function AnalystWorkspacePage() {
               )}
             </div>
           ) : (
-            <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-10 text-center text-xs text-slate-500">
-              Select a target on the left and click <strong className="text-slate-300">Run AI Security Analyst</strong> to begin.
+            <div className="soc-card p-10 text-center text-xs text-slate-500">
+              Select a target on the left and run the AI Security Analyst to begin.
             </div>
           )}
 
-          {/* Investigation Run History */}
-          <div className="rounded-2xl border border-slate-800/80 bg-[#0b1120]/90 p-5 space-y-3">
+          <div className="soc-card p-5 space-y-3">
             <h3 className="text-sm font-semibold text-white">
               Agent Investigation Audit History ({runs.length})
             </h3>
@@ -465,11 +488,12 @@ export default function AnalystWorkspacePage() {
               {runs.map((r) => (
                 <button
                   key={r.id}
+                  type="button"
                   onClick={() => setSelectedRun(r)}
-                  className={`w-full text-left rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-3 cursor-pointer ${
+                  className={`w-full text-left rounded-xl border px-3.5 py-2.5 text-xs flex items-center justify-between gap-3 cursor-pointer transition-colors ${
                     selectedRun?.id === r.id
-                      ? "border-cyan-500/40 bg-cyan-500/10"
-                      : "border-slate-800/70 bg-slate-900/40 hover:border-slate-700"
+                      ? "border-blue-500 bg-[#162238]"
+                      : "border-[#1e293b] bg-[#0b101b] hover:border-[#334155]"
                   }`}
                 >
                   <div className="min-w-0">
@@ -501,4 +525,3 @@ export default function AnalystWorkspacePage() {
     </div>
   );
 }
-

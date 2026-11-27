@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ThreatScope — Cybersecurity Intelligence Platform",
-  description: "See threats. Understand risks. Stay protected.",
+  title: "ThreatScope — Security Operations & Threat Intelligence",
+  description: "Enterprise SOC telemetry monitoring, AI investigation, and incident response.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -26,9 +26,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full text-slate-200 selection:bg-indigo-500/30 selection:text-indigo-100" style={{ background: "var(--bg-base)" }}>
+      <body className="min-h-full bg-[#090d16] text-slate-100 selection:bg-blue-600/30 selection:text-blue-100">
         <AuthProvider>
-          <Suspense fallback={<div className="min-h-screen bg-[#05080f]" />}>
+          <Suspense fallback={<div className="min-h-screen bg-[#090d16]" />}>
             <AppShell>{children}</AppShell>
           </Suspense>
         </AuthProvider>

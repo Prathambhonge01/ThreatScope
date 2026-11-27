@@ -1,118 +1,177 @@
 @import "tailwindcss";
 
 :root {
-  --bg-base:        #080c18;
-  --bg-surface:     #0d1225;
-  --bg-elevated:    #111827;
-  --border-subtle:  rgba(99,102,241,0.12);
-  --border-glow:    rgba(99,102,241,0.35);
-  --accent-primary: #6366f1;   /* indigo */
-  --accent-cyan:    #22d3ee;
-  --accent-violet:  #a78bfa;
-  --accent-rose:    #fb7185;
-  --accent-emerald: #34d399;
-  --text-primary:   #f1f5f9;
+  --bg-canvas: #090d16;
+  --bg-sidebar: #0d1320;
+  --bg-card: #121a2a;
+  --bg-inset: #0b101b;
+  --bg-elevated: #172033;
+  --border-default: #1e293b;
+  --border-strong: #334155;
+  --accent-blue: #2563eb;
+  --accent-sky: #0ea5e9;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-rose: #ef4444;
+  --accent-indigo: #6366f1;
+  --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --text-muted:     #475569;
+  --text-muted: #64748b;
 }
 
 @theme inline {
-  --color-background: var(--bg-base);
+  --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-html, body {
-  background: var(--bg-base);
+html,
+body {
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
 }
 
-/* Subtle radial glow behind content */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 80% 50% at 20% 0%, rgba(99,102,241,0.08) 0%, transparent 60%),
-    radial-gradient(ellipse 60% 40% at 80% 100%, rgba(34,211,238,0.06) 0%, transparent 55%);
-  z-index: 0;
+/* Clean solid card surface */
+.soc-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-default);
+  border-radius: 0.875rem;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Faint dot-grid texture */
-.ts-bg {
-  background-image: radial-gradient(circle, rgba(99,102,241,0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
+.soc-card-interactive:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.45);
 }
 
-/* Gradient border utility */
-.gradient-border {
-  position: relative;
-}
-.gradient-border::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, rgba(99,102,241,0.4), rgba(34,211,238,0.2), transparent);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+.soc-inset {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-default);
 }
 
-/* Card glow on hover */
-.card-hover {
-  transition: box-shadow 0.2s, border-color 0.2s, transform 0.15s;
+/* Primary solid action button */
+.soc-btn-primary {
+  background-color: var(--accent-blue);
+  color: #ffffff;
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
-.card-hover:hover {
-  box-shadow: 0 0 0 1px rgba(99,102,241,0.3), 0 8px 32px rgba(99,102,241,0.12);
-  transform: translateY(-1px);
+.soc-btn-primary:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
 }
-
-/* Animated gradient text */
-.gradient-text {
-  background: linear-gradient(135deg, #6366f1, #22d3ee, #a78bfa);
-  background-size: 200% 200%;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  animation: gradient-shift 4s ease infinite;
+.soc-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
-@keyframes gradient-shift {
-  0%   { background-position: 0% 50%; }
-  50%  { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+/* Entrance & transition animations */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* Scrollbar */
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: var(--bg-base); }
-::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.3); border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(99,102,241,0.55); }
-
-/* Pulse badge animation */
-@keyframes badge-pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.5; }
-}
-.badge-pulse { animation: badge-pulse 2s ease-in-out infinite; }
-
-/* Sidebar nav active glow */
-.nav-active {
-  background: linear-gradient(90deg, rgba(99,102,241,0.18) 0%, rgba(99,102,241,0.06) 100%);
-  border-left: 2px solid #6366f1;
-  box-shadow: inset 4px 0 12px rgba(99,102,241,0.08);
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
-/* Stat card gradient tops */
-.stat-indigo  { border-top: 2px solid #6366f1; }
-.stat-rose    { border-top: 2px solid #fb7185; }
-.stat-cyan    { border-top: 2px solid #22d3ee; }
-.stat-emerald { border-top: 2px solid #34d399; }
-.stat-violet  { border-top: 2px solid #a78bfa; }
-.stat-amber   { border-top: 2px solid #fbbf24; }
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+@keyframes sonarPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.delay-1 { animation-delay: 40ms; }
+.delay-2 { animation-delay: 80ms; }
+.delay-3 { animation-delay: 120ms; }
+.delay-4 { animation-delay: 160ms; }
+.delay-5 { animation-delay: 200ms; }
+.delay-6 { animation-delay: 240ms; }
+
+.animate-modal-in {
+  animation: modalIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-in {
+  animation: slideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #121a2a 25%, #1a2438 50%, #121a2a 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.5s infinite linear;
+}
+
+.live-sonar {
+  animation: sonarPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.geo-arc {
+  stroke-dasharray: 4 3;
+  animation: dashFlow 2.4s linear infinite;
+}
+
+/* Crisp dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}

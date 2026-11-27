@@ -1,95 +1,112 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
-  ShieldAlert, Zap, RefreshCw, ArrowUpRight, Flame, ShieldCheck,
-  X, ExternalLink, TrendingUp, AlertTriangle, Shield, Eye,
+  ShieldAlert,
+  Zap,
+  ArrowUpRight,
+  Flame,
+  ShieldCheck,
+  X,
+  ExternalLink,
+  TrendingUp,
+  AlertTriangle,
+  Shield,
+  Eye,
+  Radio,
+  BarChart3,
 } from "lucide-react";
 import {
-  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
 } from "recharts";
 import { apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { DashboardOverview, SecurityEvent } from "@/lib/types";
-import { formatRelativeTime, severityBadgeClass, statusBadgeClass } from "@/lib/utils";
+import {
+  cn,
+  formatRelativeTime,
+  severityBadgeClass,
+  statusBadgeClass,
+} from "@/lib/utils";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { AnimatedNumber, AutoSyncBar, PostureGauge } from "@/components/Motion";
 import { GeoThreatMap } from "@/components/GeoThreatMap";
 
-/* ── Shared style helpers ──────────────────────────────────────────── */
-const surface = {
-  background: "rgba(13,18,37,0.85)",
-  border: "1px solid rgba(99,102,241,0.14)",
-  backdropFilter: "blur(12px)",
-} as const;
-
-const cardStyle = { ...surface, borderRadius: "1rem" } as const;
-
-/** Gradient accent strip at the top of a stat card */
-const statCards = [
+const STAT_CARDS = [
   {
     key: "events",
     label: "Total Events",
     icon: TrendingUp,
-    gradient: "linear-gradient(135deg, #6366f1, #818cf8)",
-    glow: "rgba(99,102,241,0.3)",
-    topBorder: "#6366f1",
-    iconBg: "rgba(99,102,241,0.15)",
-    iconColor: "text-indigo-400",
-    getValue: (k: ReturnType<typeof getKpis>) => k?.total_events ?? 0,
-    getSub:   (k: ReturnType<typeof getKpis>) => `${k?.failed_logins ?? 0} failed logins`,
+    borderTop: "border-t-2 border-t-blue-500",
+    iconWrap: "bg-[#112442] text-blue-400 border-blue-500/30",
+    valColor: "text-white",
+    getValue: (k?: DashboardOverview["kpis"]) => k?.total_events ?? 0,
+    getSub: (k?: DashboardOverview["kpis"]) => `${k?.failed_logins ?? 0} failed logins`,
   },
   {
     key: "critical",
-    label: "Critical Events",
+    label: "Critical Findings",
     icon: AlertTriangle,
-    gradient: "linear-gradient(135deg, #fb7185, #f43f5e)",
-    glow: "rgba(251,113,133,0.3)",
-    topBorder: "#fb7185",
-    iconBg: "rgba(251,113,133,0.15)",
-    iconColor: "text-rose-400",
-    getValue: (k: ReturnType<typeof getKpis>) => k?.critical_events ?? 0,
-    getSub:   (k: ReturnType<typeof getKpis>) => `${k?.critical_high_threats ?? 0} critical & high total`,
+    borderTop: "border-t-2 border-t-red-500",
+    iconWrap: "bg-[#2a1219] text-red-400 border-red-500/35",
+    valColor: "text-red-400",
+    getValue: (k?: DashboardOverview["kpis"]) => k?.critical_events ?? 0,
+    getSub: (k?: DashboardOverview["kpis"]) =>
+      `${k?.critical_high_threats ?? 0} critical & high total`,
   },
   {
     key: "incidents",
     label: "Open Incidents",
     icon: Flame,
-    gradient: "linear-gradient(135deg, #22d3ee, #06b6d4)",
-    glow: "rgba(34,211,238,0.3)",
-    topBorder: "#22d3ee",
-    iconBg: "rgba(34,211,238,0.12)",
-    iconColor: "text-cyan-400",
-    getValue: (k: ReturnType<typeof getKpis>) => k?.active_incidents ?? 0,
-    getSub:   (k: ReturnType<typeof getKpis>) => `${k?.open_alerts ?? 0} open alerts`,
+    borderTop: "border-t-2 border-t-amber-500",
+    iconWrap: "bg-[#271d0f] text-amber-400 border-amber-500/35",
+    valColor: "text-white",
+    getValue: (k?: DashboardOverview["kpis"]) => k?.active_incidents ?? 0,
+    getSub: (k?: DashboardOverview["kpis"]) => `${k?.open_alerts ?? 0} open alerts awaiting triage`,
   },
   {
     key: "blocked",
-    label: "Blocked Events",
+    label: "Blocked Threats",
     icon: Shield,
-    gradient: "linear-gradient(135deg, #34d399, #10b981)",
-    glow: "rgba(52,211,153,0.3)",
-    topBorder: "#34d399",
-    iconBg: "rgba(52,211,153,0.12)",
-    iconColor: "text-emerald-400",
-    getValue: (k: ReturnType<typeof getKpis>) => k?.blocked_events ?? 0,
-    getSub:   (k: ReturnType<typeof getKpis>) => `${k?.suspicious_ips ?? 0} flagged IPs`,
+    borderTop: "border-t-2 border-t-emerald-500",
+    iconWrap: "bg-[#0e2620] text-emerald-400 border-emerald-500/35",
+    valColor: "text-emerald-400",
+    getValue: (k?: DashboardOverview["kpis"]) => k?.blocked_events ?? 0,
+    getSub: (k?: DashboardOverview["kpis"]) => `${k?.suspicious_ips ?? 0} malicious IPs tracked`,
   },
 ] as const;
 
-type Kpis = DashboardOverview["kpis"] | undefined;
-function getKpis(k: Kpis) { return k; }
-
-/* ── Component ─────────────────────────────────────────────────────── */
 export default function DashboardPage() {
-  const [data,          setData]          = useState<DashboardOverview | null>(null);
-  const [hours,         setHours]         = useState<number>(24);
-  const [loading,       setLoading]       = useState<boolean>(true);
-  const [simulating,    setSimulating]    = useState<boolean>(false);
+  const { canMutate } = useAuth();
+  const [data, setData] = useState<DashboardOverview | null>(null);
+  const [hours, setHours] = useState<number>(24);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [ingesting, setIngesting] = useState<boolean>(false);
+  const [autoStream, setAutoStream] = useState<boolean>(false);
+  const [newDataNotice, setNewDataNotice] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<SecurityEvent | null>(null);
-  const [error,         setError]         = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const prevEventCountRef = useRef<number | null>(null);
 
   const fetchOverview = useCallback(async () => {
     try {
       const res = await apiFetch<DashboardOverview>(`/api/dashboard/overview?hours=${hours}`);
+      if (
+        prevEventCountRef.current !== null &&
+        res.kpis.total_events > prevEventCountRef.current
+      ) {
+        const diff = res.kpis.total_events - prevEventCountRef.current;
+        setNewDataNotice(`+${diff} new security event${diff > 1 ? "s" : ""} fetched`);
+        setTimeout(() => setNewDataNotice(null), 3500);
+      }
+      prevEventCountRef.current = res.kpis.total_events;
       setData(res);
       setError(null);
     } catch (err) {
@@ -99,196 +116,218 @@ export default function DashboardPage() {
     }
   }, [hours]);
 
-  useEffect(() => { fetchOverview(); }, [fetchOverview]);
+  const {
+    intervalMs,
+    setIntervalMs,
+    isSyncing,
+    lastSyncedAt,
+    countdownSec,
+    triggerSync,
+  } = useAutoRefresh(fetchOverview, {
+    defaultIntervalMs: 10000,
+    wsTypes: ["security_event", "alert", "alert_update", "incident", "incident_update"],
+  });
 
+  const handleIngestRealLogs = useCallback(
+    async (count = 10) => {
+      if (!canMutate) return;
+      setIngesting(true);
+      try {
+        await apiFetch(`/api/datasets/ingest-real?dataset=openssh&count=${count}`, {
+          method: "POST",
+        });
+        await triggerSync();
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setIngesting(false);
+      }
+    },
+    [canMutate, triggerSync]
+  );
+
+  // Optional automatic real Loghub stream for live demonstrations (Analyst/Admin only)
   useEffect(() => {
-    const onWs = () => fetchOverview();
-    window.addEventListener("threatscope:ws", onWs);
-    return () => window.removeEventListener("threatscope:ws", onWs);
-  }, [fetchOverview]);
+    if (!autoStream || !canMutate) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void handleIngestRealLogs(4);
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [autoStream, canMutate, handleIngestRealLogs]);
 
-  const handleIngestRealLogs = async () => {
-    setSimulating(true);
-    try {
-      await apiFetch("/api/datasets/ingest-real?dataset=openssh&count=10", { method: "POST" });
-      await fetchOverview();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSimulating(false);
-    }
-  };
-
-  /* Loading skeleton */
   if (loading && !data) {
     return (
-      <div className="space-y-5 animate-pulse">
-        <div className="h-24 rounded-2xl" style={{ background: "rgba(13,18,37,0.6)", border: "1px solid rgba(99,102,241,0.1)" }} />
+      <div className="space-y-5">
+        <div className="h-24 rounded-2xl skeleton-shimmer border border-[#1e293b]" />
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1,2,3,4].map((i) => (
-            <div key={i} className="h-32 rounded-2xl" style={{ background: "rgba(13,18,37,0.6)", border: "1px solid rgba(99,102,241,0.1)" }} />
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 rounded-2xl skeleton-shimmer border border-[#1e293b]" />
           ))}
         </div>
-        <div className="h-72 rounded-2xl" style={{ background: "rgba(13,18,37,0.6)", border: "1px solid rgba(99,102,241,0.1)" }} />
+        <div className="h-72 rounded-2xl skeleton-shimmer border border-[#1e293b]" />
       </div>
     );
   }
 
   const kpis = data?.kpis;
+  const maxVectorCount = Math.max(
+    1,
+    ...(data?.attack_vectors || []).map((v) => v.count)
+  );
 
   return (
     <div className="space-y-5">
-
-      {/* ── Header bar ───────────────────────────────────────────── */}
-      <div
-        className="rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
-        style={{
-          background: "linear-gradient(135deg, rgba(13,18,37,0.95) 0%, rgba(20,15,40,0.95) 100%)",
-          border: "1px solid rgba(99,102,241,0.2)",
-          boxShadow: "0 4px 24px rgba(99,102,241,0.08)",
-        }}
-      >
+      {/* Header & Controls Bar */}
+      <div className="soc-card p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 animate-fade-up">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
             <span className="inline-flex items-center gap-1.5 text-emerald-400">
               <ShieldCheck className="h-3.5 w-3.5" />
               SOC / Overview
             </span>
-            <span style={{ color: "var(--text-muted)" }}>·</span>
-            <span
-              className="px-2 py-0.5 rounded-md"
-              style={{ background: "rgba(99,102,241,0.12)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.2)" }}
-            >
-              DATA: LOGHUB + LIVE FEEDS
+            <span className="text-slate-600">•</span>
+            <span className="px-2 py-0.5 rounded bg-[#0b101b] text-slate-300 border border-[#1e293b]">
+              DATASET: LOGHUB + LIVE FEEDS
             </span>
-            <span style={{ color: "var(--text-muted)" }}>
-              {data?.ingestion_health.enabled_rules}/{data?.ingestion_health.total_rules} detection rules active
+            <span className="text-slate-400">
+              {data?.ingestion_health.enabled_rules}/{data?.ingestion_health.total_rules} rules active
             </span>
+            {newDataNotice && (
+              <span className="px-2 py-0.5 rounded bg-[#0e2620] text-emerald-400 border border-emerald-500/35 animate-fade-up">
+                {newDataNotice}
+              </span>
+            )}
           </div>
-          <h1 className="text-xl font-bold text-white mt-1.5 tracking-tight gradient-text">
+          <h1 className="text-xl font-bold text-white mt-1.5 tracking-tight">
             Security Posture &amp; Telemetry
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Posture score badge */}
-          <div
-            className="rounded-xl px-3.5 py-2 flex items-center gap-2.5"
-            style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.25)" }}
-          >
-            <span className="text-[10px] uppercase font-mono" style={{ color: "var(--text-muted)" }}>Posture</span>
-            <span className="text-lg font-bold font-mono" style={{ color: "#a5b4fc" }}>
-              {kpis?.posture_score ?? 80}
-              <span className="text-xs font-normal ml-0.5" style={{ color: "var(--text-muted)" }}>/100</span>
-            </span>
-          </div>
+          <PostureGauge score={kpis?.posture_score ?? 80} />
 
-          {/* Time filter */}
-          <div
-            className="flex rounded-xl p-1 text-xs"
-            style={{ background: "rgba(13,18,37,0.8)", border: "1px solid rgba(99,102,241,0.14)" }}
-          >
-            {[{ label: "24H", val: 24 }, { label: "7D", val: 168 }].map((opt) => (
+          <AutoSyncBar
+            intervalMs={intervalMs}
+            setIntervalMs={setIntervalMs}
+            isSyncing={isSyncing}
+            lastSyncedAt={lastSyncedAt}
+            countdownSec={countdownSec}
+            onSyncNow={triggerSync}
+          />
+
+          <div className="flex rounded-xl border border-[#1e293b] bg-[#0b101b] p-1 text-xs">
+            {[
+              { label: "24H", val: 24 },
+              { label: "7D", val: 168 },
+            ].map((opt) => (
               <button
                 key={opt.val}
+                type="button"
                 onClick={() => setHours(opt.val)}
-                className="px-3 py-1 rounded-lg font-mono transition-all cursor-pointer"
-                style={hours === opt.val
-                  ? { background: "rgba(99,102,241,0.25)", color: "#c7d2fe" }
-                  : { color: "var(--text-secondary)" }
-                }
+                className={cn(
+                  "px-2.5 py-1 rounded-lg font-mono transition-colors cursor-pointer",
+                  hours === opt.val
+                    ? "bg-blue-600 text-white font-semibold"
+                    : "text-slate-400 hover:text-slate-200"
+                )}
               >
                 {opt.label}
               </button>
             ))}
           </div>
 
-          {/* Ingest button */}
-          <button
-            onClick={handleIngestRealLogs}
-            disabled={simulating}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-all cursor-pointer disabled:opacity-60"
-            style={{
-              background: "linear-gradient(135deg, #6366f1, #4f46e5)",
-              boxShadow: "0 4px 14px rgba(99,102,241,0.4)",
-            }}
-          >
-            <Zap className="h-3.5 w-3.5" />
-            {simulating ? "Ingesting Real Logs…" : "Ingest Real Log Batch"}
-          </button>
+          {canMutate && (
+            <>
+              <button
+                type="button"
+                onClick={() => setAutoStream((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer",
+                  autoStream
+                    ? "bg-[#0e2620] text-emerald-300 border-emerald-500/40"
+                    : "bg-[#0b101b] text-slate-300 border-[#1e293b] hover:border-[#334155]"
+                )}
+                title="Automatically stream real Loghub logs every 15s"
+              >
+                <Radio className={cn("h-3.5 w-3.5", autoStream && "animate-pulse text-emerald-400")} />
+                {autoStream ? "Streaming On" : "Auto-Stream"}
+              </button>
 
-          <button
-            onClick={fetchOverview}
-            className="rounded-xl p-2 transition-colors cursor-pointer"
-            style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.18)", color: "var(--text-secondary)" }}
-            title="Refresh telemetry"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
+              <button
+                type="button"
+                onClick={() => handleIngestRealLogs(10)}
+                disabled={ingesting}
+                className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <Zap className="h-3.5 w-3.5" />
+                {ingesting ? "Ingesting..." : "Ingest Real Batch"}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl px-4 py-2.5 text-xs text-rose-300" style={{ background: "rgba(251,113,133,0.1)", border: "1px solid rgba(251,113,133,0.25)" }}>
+        <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300 animate-fade-up">
           {error}
         </div>
       )}
 
-      {/* ── KPI stat cards ───────────────────────────────────────── */}
+      {/* 4 Solid KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((card) => {
+        {STAT_CARDS.map((card, idx) => {
           const Icon = card.icon;
+          const delayCls =
+            idx === 0 ? "delay-1" : idx === 1 ? "delay-2" : idx === 2 ? "delay-3" : "delay-4";
           return (
             <div
               key={card.key}
-              className="rounded-2xl p-4 card-hover"
-              style={{
-                ...cardStyle,
-                borderTop: `2px solid ${card.topBorder}`,
-              }}
+              className={cn(
+                "soc-card soc-card-interactive p-4 animate-fade-up",
+                card.borderTop,
+                delayCls
+              )}
             >
-              <div className="flex items-start justify-between mb-3">
-                <div
-                  className="h-9 w-9 rounded-xl flex items-center justify-center"
-                  style={{ background: card.iconBg }}
-                >
-                  <Icon className={`h-4 w-4 ${card.iconColor}`} />
-                </div>
-                <span className="text-[10px] font-mono uppercase" style={{ color: "var(--text-muted)" }}>
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-[11px] font-mono uppercase text-slate-400">
                   {card.label}
                 </span>
+                <div
+                  className={cn(
+                    "h-8 w-8 rounded-lg border flex items-center justify-center",
+                    card.iconWrap
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
               </div>
-              <div
-                className="text-2xl font-bold font-mono"
-                style={{ color: card.topBorder }}
-              >
-                {card.getValue(kpis)}
+              <div className={cn("text-2xl font-bold font-mono", card.valColor)}>
+                <AnimatedNumber value={card.getValue(kpis)} />
               </div>
-              <div className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
-                {card.getSub(kpis)}
-              </div>
+              <div className="text-[11px] text-slate-400 mt-1">{card.getSub(kpis)}</div>
             </div>
           );
         })}
       </div>
 
-      {/* ── Chart + Detection Summary ─────────────────────────── */}
+      {/* Event Timeline + Detection Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Timeline chart */}
-        <div className="lg:col-span-2 rounded-2xl p-5" style={cardStyle}>
+        <div className="lg:col-span-2 soc-card p-5 animate-fade-up delay-2">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">Event Timeline</h3>
-              <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                Normalized event volume and critical detections
+              <h3 className="text-sm font-semibold text-white">Event Timeline</h3>
+              <p className="text-[11px] text-slate-400">
+                Normalized event volume and critical detections ({hours === 24 ? "24h" : "7d"})
               </p>
             </div>
             <div className="flex items-center gap-4 text-[11px] font-mono">
-              <span className="flex items-center gap-1.5" style={{ color: "#818cf8" }}>
-                <span className="h-2 w-2 rounded-full bg-indigo-400" /> Total
+              <span className="flex items-center gap-1.5 text-blue-400">
+                <span className="h-2 w-2 rounded-full bg-blue-500" /> Total
               </span>
-              <span className="flex items-center gap-1.5 text-rose-400">
-                <span className="h-2 w-2 rounded-full bg-rose-400" /> Critical
+              <span className="flex items-center gap-1.5 text-red-400">
+                <span className="h-2 w-2 rounded-full bg-red-500" /> Critical
               </span>
             </div>
           </div>
@@ -297,111 +336,167 @@ export default function DashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data?.timeline || []}>
                 <defs>
-                  <linearGradient id="gTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                  <linearGradient id="solidBlueFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="gCrit" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor="#fb7185" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#fb7185" stopOpacity={0} />
+                  <linearGradient id="solidRedFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#ef4444" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.1)" />
-                <XAxis dataKey="time" stroke="#475569" fontSize={11} tickLine={false} />
-                <YAxis stroke="#475569" fontSize={11} tickLine={false} allowDecimals={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="time" stroke="#64748b" fontSize={11} tickLine={false} />
+                <YAxis
+                  stroke="#64748b"
+                  fontSize={11}
+                  tickLine={false}
+                  allowDecimals={false}
+                />
                 <Tooltip
                   contentStyle={{
-                    background: "#0d1225",
-                    border: "1px solid rgba(99,102,241,0.3)",
-                    borderRadius: "12px",
+                    backgroundColor: "#0b101b",
+                    borderColor: "#334155",
+                    borderRadius: "10px",
                     fontSize: "12px",
-                    color: "#e2e8f0",
+                    color: "#f8fafc",
                   }}
                 />
-                <Area type="monotone" dataKey="total"    stroke="#6366f1" strokeWidth={2} fill="url(#gTotal)" />
-                <Area type="monotone" dataKey="critical" stroke="#fb7185" strokeWidth={2} fill="url(#gCrit)" />
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  stroke="#3b82f6"
+                  strokeWidth={2}
+                  fill="url(#solidBlueFill)"
+                  animationDuration={650}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="critical"
+                  stroke="#ef4444"
+                  strokeWidth={2}
+                  fill="url(#solidRedFill)"
+                  animationDuration={650}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Detection Summary */}
-        <div className="rounded-2xl p-5" style={cardStyle}>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-slate-100">Detection Summary</h3>
-            <Link href="/admin" className="text-[11px] text-indigo-400 hover:text-indigo-300 transition-colors">
-              Rules →
-            </Link>
-          </div>
-          <div className="space-y-2">
-            {(data?.detection_summary || []).slice(0, 6).map((rule) => (
-              <div
-                key={rule.code}
-                className="rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs card-hover"
-                style={{ background: "rgba(99,102,241,0.05)", border: "1px solid rgba(99,102,241,0.12)" }}
+        {/* Detection Rules + Attack Vectors */}
+        <div className="soc-card p-5 flex flex-col justify-between gap-4 animate-fade-up delay-3">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-white">Detection Summary</h3>
+              <Link
+                href="/admin"
+                className="text-[11px] text-blue-400 hover:text-blue-300 transition-colors"
               >
-                <div className="min-w-0">
-                  <div className="text-slate-200 font-medium truncate">{rule.name}</div>
-                  <div className="text-[10px] font-mono" style={{ color: "var(--text-muted)" }}>
-                    {rule.is_enabled ? "Enabled" : "Disabled"} · {rule.severity}
-                  </div>
-                </div>
-                <span
-                  className="font-mono font-bold shrink-0 text-sm"
-                  style={{ color: rule.hits > 0 ? "#fb7185" : "var(--text-muted)" }}
+                Rules →
+              </Link>
+            </div>
+            <div className="space-y-2">
+              {(data?.detection_summary || []).slice(0, 5).map((rule) => (
+                <div
+                  key={rule.code}
+                  className="soc-inset rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs hover:border-[#334155] transition-colors"
                 >
-                  {rule.hits}
-                </span>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="text-slate-200 font-medium truncate">{rule.name}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {rule.is_enabled ? "Enabled" : "Disabled"} • {rule.severity}
+                    </div>
+                  </div>
+                  <span
+                    className={cn(
+                      "font-mono font-bold shrink-0 text-xs px-2 py-0.5 rounded-md border",
+                      rule.hits > 0
+                        ? "bg-[#112442] text-blue-300 border-blue-500/30"
+                        : "bg-[#151e2e] text-slate-500 border-[#1e293b]"
+                    )}
+                  >
+                    {rule.hits}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-[#1e293b]">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 mb-2">
+              <BarChart3 className="h-3.5 w-3.5 text-blue-400" />
+              Top Attack Vectors
+            </div>
+            <div className="space-y-2">
+              {(data?.attack_vectors || []).slice(0, 3).map((vec) => {
+                const pct = Math.round((vec.count / maxVectorCount) * 100);
+                return (
+                  <div key={vec.raw_type} className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-slate-300 truncate">{vec.type}</span>
+                      <span className="font-mono text-slate-400">{vec.count}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[#0b101b] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-blue-500 transition-all duration-700 ease-out"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* ── Recent Events + Incidents ─────────────────────────── */}
+      {/* Recent Security Events + Incidents */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Events table */}
-        <div className="rounded-2xl p-5" style={cardStyle}>
-          <div className="flex items-center justify-between mb-4">
+        <div className="soc-card p-5 animate-fade-up delay-4">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Eye className="h-4 w-4 text-indigo-400" />
-              <h3 className="text-sm font-semibold text-slate-100">Recent Security Events</h3>
+              <Eye className="h-4 w-4 text-blue-400" />
+              <h3 className="text-sm font-semibold text-white">Recent Security Events</h3>
             </div>
-            <Link href="/events" className="text-xs text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1 transition-colors">
+            <Link
+              href="/events"
+              className="text-xs text-blue-400 hover:text-blue-300 inline-flex items-center gap-1 transition-colors"
+            >
               View all <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead style={{ borderBottom: "1px solid rgba(99,102,241,0.14)" }}>
-                <tr className="text-[10px] uppercase font-mono" style={{ color: "var(--text-muted)" }}>
+              <thead className="border-b border-[#1e293b] text-[10px] uppercase font-mono text-slate-500">
+                <tr>
                   <th className="py-2 pr-2">Source IP</th>
                   <th className="py-2 px-2">Detection</th>
                   <th className="py-2 px-2">Severity</th>
                   <th className="py-2 pl-2 text-right">Time</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#1e293b]">
                 {(data?.recent_events || []).slice(0, 7).map((ev) => (
                   <tr
                     key={ev.id}
                     onClick={() => setSelectedEvent(ev)}
-                    className="cursor-pointer transition-colors"
-                    style={{ borderBottom: "1px solid rgba(99,102,241,0.07)" }}
-                    onMouseEnter={(e) => (e.currentTarget as HTMLTableRowElement).style.background = "rgba(99,102,241,0.06)"}
-                    onMouseLeave={(e) => (e.currentTarget as HTMLTableRowElement).style.background = ""}
+                    className="hover:bg-[#172033] cursor-pointer transition-colors"
                   >
-                    <td className="py-2.5 pr-2 font-mono" style={{ color: "#22d3ee" }}>{ev.source_ip}</td>
-                    <td className="py-2.5 px-2 text-slate-200 max-w-[180px] truncate">
+                    <td className="py-2.5 pr-2 font-mono text-sky-400">{ev.source_ip}</td>
+                    <td className="py-2.5 px-2 text-slate-200 max-w-[200px] truncate">
                       {ev.rule_triggered.split("|")[0].trim()}
                     </td>
                     <td className="py-2.5 px-2">
-                      <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${severityBadgeClass(ev.severity)}`}>
+                      <span
+                        className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${severityBadgeClass(
+                          ev.severity
+                        )}`}
+                      >
                         {ev.severity}
                       </span>
                     </td>
-                    <td className="py-2.5 pl-2 text-right font-mono" style={{ color: "var(--text-muted)" }}>
+                    <td className="py-2.5 pl-2 text-right font-mono text-slate-500">
                       {formatRelativeTime(ev.timestamp)}
                     </td>
                   </tr>
@@ -411,14 +506,18 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Incidents */}
-        <div className="rounded-2xl p-5" style={cardStyle}>
-          <div className="flex items-center justify-between mb-4">
+        <div className="soc-card p-5 animate-fade-up delay-5">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Flame className="h-4 w-4 text-rose-400" />
-              <h3 className="text-sm font-semibold text-slate-100">Recent Security Incidents</h3>
+              <Flame className="h-4 w-4 text-red-400" />
+              <h3 className="text-sm font-semibold text-white">
+                Recent Security Incidents
+              </h3>
             </div>
-            <Link href="/incidents" className="text-xs text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1 transition-colors">
+            <Link
+              href="/incidents"
+              className="text-xs text-blue-400 hover:text-blue-300 inline-flex items-center gap-1 transition-colors"
+            >
               View all <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -428,27 +527,38 @@ export default function DashboardPage() {
               <Link
                 key={inc.id}
                 href={`/incidents/${inc.id}`}
-                className="block rounded-xl p-3 transition-all card-hover"
-                style={{ background: "rgba(99,102,241,0.05)", border: "1px solid rgba(99,102,241,0.12)" }}
+                className="block soc-inset rounded-xl p-3 hover:border-blue-500/40 hover:bg-[#141d2e] transition-all"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[11px] font-mono shrink-0" style={{ color: "#22d3ee" }}>
+                    <span className="text-[11px] font-mono text-sky-400 shrink-0">
                       {inc.incident_code}
                     </span>
-                    <span className="text-xs font-semibold text-slate-100 truncate">{inc.title}</span>
+                    <span className="text-xs font-semibold text-slate-100 truncate">
+                      {inc.title}
+                    </span>
                   </div>
-                  <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border shrink-0 ${severityBadgeClass(inc.severity)}`}>
+                  <span
+                    className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border shrink-0 ${severityBadgeClass(
+                      inc.severity
+                    )}`}
+                  >
                     {inc.severity}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                   <span>Assignee: {inc.assignee_name}</span>
                   <div className="flex items-center gap-2">
-                    <span className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(inc.status)}`}>
+                    <span
+                      className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
+                        inc.status
+                      )}`}
+                    >
                       {inc.status}
                     </span>
-                    <span className="font-mono">{formatRelativeTime(inc.updated_at)}</span>
+                    <span className="font-mono">
+                      {formatRelativeTime(inc.updated_at)}
+                    </span>
                   </div>
                 </div>
               </Link>
@@ -457,66 +567,60 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Geo Map ──────────────────────────────────────────────── */}
-      <GeoThreatMap threats={data?.geo_threats || []} compact />
+      {/* Geographic Threat Origins */}
+      <div className="animate-fade-up delay-6">
+        <GeoThreatMap threats={data?.geo_threats || []} compact />
+      </div>
 
-      {/* ── Event Detail Modal ───────────────────────────────────── */}
+      {/* Event Detail Modal */}
       {selectedEvent && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div
-            className="w-full max-w-lg rounded-2xl p-6 space-y-4 shadow-2xl"
-            style={{
-              background: "linear-gradient(135deg, #0d1225 0%, #111827 100%)",
-              border: "1px solid rgba(99,102,241,0.3)",
-              boxShadow: "0 24px 64px rgba(99,102,241,0.2)",
-            }}
-          >
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[#334155] bg-[#121a2a] p-6 space-y-4 shadow-2xl animate-modal-in">
             <div className="flex items-start justify-between">
               <div>
-                <div className="text-[11px] font-mono" style={{ color: "#22d3ee" }}>
-                  Event #{selectedEvent.id} · Risk{" "}
-                  <span className="text-rose-400">{selectedEvent.risk_score}/100</span>
+                <div className="text-[11px] font-mono text-sky-400 uppercase">
+                  Event #{selectedEvent.id} • Risk {selectedEvent.risk_score}/100
                 </div>
                 <h3 className="text-base font-bold text-white mt-0.5">
                   {selectedEvent.event_type.replace(/_/g, " ").toUpperCase()}
                 </h3>
               </div>
-              <button onClick={() => setSelectedEvent(null)} className="text-slate-400 hover:text-white cursor-pointer transition-colors">
+              <button
+                type="button"
+                onClick={() => setSelectedEvent(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
-
-            <div className="text-xs space-y-2">
-              <div
-                className="rounded-xl p-3 space-y-1.5"
-                style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.15)" }}
-              >
-                <div>
-                  <span style={{ color: "var(--text-muted)" }}>Source: </span>
-                  <span className="font-mono" style={{ color: "#22d3ee" }}>{selectedEvent.source_ip}</span>{" "}
-                  <span className="text-slate-300">({selectedEvent.city}, {selectedEvent.country})</span>
-                </div>
-                <div>
-                  <span style={{ color: "var(--text-muted)" }}>Target: </span>
-                  <span className="font-mono text-slate-200">{selectedEvent.endpoint}</span>{" "}
-                  <span className="text-slate-400">(user: {selectedEvent.username})</span>
-                </div>
-                <div>
-                  <span style={{ color: "var(--text-muted)" }}>Rule: </span>
-                  <span className="text-amber-300">{selectedEvent.rule_triggered}</span>
-                </div>
+            <div className="soc-inset rounded-xl p-3.5 text-xs text-slate-300 space-y-1.5">
+              <div>
+                <span className="text-slate-500">Source:</span>{" "}
+                <span className="font-mono text-sky-400">{selectedEvent.source_ip}</span>{" "}
+                ({selectedEvent.city}, {selectedEvent.country})
               </div>
-              <p className="text-slate-400 text-[11px] leading-relaxed">{selectedEvent.description}</p>
+              <div>
+                <span className="text-slate-500">Target:</span>{" "}
+                <span className="font-mono">{selectedEvent.endpoint}</span> (user:{" "}
+                {selectedEvent.username})
+              </div>
+              <div>
+                <span className="text-slate-500">Rule:</span>{" "}
+                <span className="text-amber-300">{selectedEvent.rule_triggered}</span>
+              </div>
+              <p className="text-slate-400 pt-1">{selectedEvent.description}</p>
             </div>
-
             <div className="flex justify-end gap-2">
-              <button onClick={() => setSelectedEvent(null)} className="rounded-xl px-4 py-2 text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.15)" }}>
-                Dismiss
+              <button
+                type="button"
+                onClick={() => setSelectedEvent(null)}
+                className="rounded-xl border border-[#1e293b] bg-[#0b101b] hover:bg-[#172033] px-4 py-2 text-xs text-slate-300 cursor-pointer"
+              >
+                Close
               </button>
               <Link
                 href={`/intel?ip=${encodeURIComponent(selectedEvent.source_ip)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white"
-                style={{ background: "linear-gradient(135deg, #6366f1, #4f46e5)", boxShadow: "0 4px 14px rgba(99,102,241,0.4)" }}
+                className="soc-btn-primary inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold"
               >
                 Investigate IP <ExternalLink className="h-3.5 w-3.5" />
               </Link>

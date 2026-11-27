@@ -43,6 +43,11 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact your security administrator.",
         )
+    if payload.expected_role and user.role != payload.expected_role:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role mismatch: account '{user.email}' has role '{user.role}', not '{payload.expected_role}'.",
+        )
     user.last_login = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user)
@@ -102,13 +107,27 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
 @router.post("/api/auth/demo-session", response_model=TokenResponse)
 def demo_session(
     role: str = Query(default="analyst", pattern="^(admin|analyst|viewer)$"),
+    request: Request = None,
     db: Session = Depends(get_db),
 ):
     """Issues a demo JWT for lab/portfolio inspection across RBAC roles."""
     user = db.query(User).filter(User.role == role, User.is_active.is_(True)).first()
     if not user:
         raise HTTPException(status_code=404, detail="Demo role account not found.")
+    user.last_login = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(user)
     token = create_access_token(user)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AUTH_ROLE_SESSION",
+        resource_type="session",
+        resource_id=user.email,
+        details=f"Started role-based SOC session ({user.role} role).",
+        request=request,
+    )
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
