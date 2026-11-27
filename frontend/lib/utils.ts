@@ -24,13 +24,13 @@ export function formatRelativeTime(iso: string): string {
 export function severityBadgeClass(severity: string): string {
   switch (severity.toLowerCase()) {
     case "critical":
-      return "bg-rose-500/15 text-rose-400 border-rose-500/35";
+      return "bg-rose-500/15 text-rose-400 border-rose-500/40";
     case "high":
-      return "bg-amber-500/12 text-amber-300 border-amber-500/30";
+      return "bg-orange-500/15 text-orange-300 border-orange-500/35";
     case "medium":
-      return "bg-slate-800 text-slate-200 border-slate-700";
+      return "bg-indigo-500/12 text-indigo-300 border-indigo-500/25";
     default:
-      return "bg-slate-900 text-slate-400 border-slate-800";
+      return "bg-slate-800/80 text-slate-400 border-slate-700/60";
   }
 }
 

@@ -26,7 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
-      <body className="min-h-full bg-[#05080f] text-slate-200 selection:bg-cyan-500/30 selection:text-cyan-100">
+      <body className="min-h-full text-slate-200 selection:bg-indigo-500/30 selection:text-indigo-100" style={{ background: "var(--bg-base)" }}>
         <AuthProvider>
           <Suspense fallback={<div className="min-h-screen bg-[#05080f]" />}>
             <AppShell>{children}</AppShell>
