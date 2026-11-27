@@ -1,5 +1,25 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-export const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
+function resolveApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL !== undefined && process.env.NEXT_PUBLIC_API_URL !== "") {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+    return "";
+  }
+  return "http://localhost:8000";
+}
+
+function resolveWsBase(): string {
+  if (process.env.NEXT_PUBLIC_WS_URL !== undefined && process.env.NEXT_PUBLIC_WS_URL !== "") {
+    return process.env.NEXT_PUBLIC_WS_URL;
+  }
+  if (typeof window !== "undefined" && !["localhost", "127.0.0.1"].includes(window.location.hostname)) {
+    return "";
+  }
+  return "ws://localhost:8000";
+}
+
+export const API_BASE = resolveApiBase();
+export const WS_BASE = resolveWsBase();
 
 const TOKEN_KEY = "threatscope_jwt";
 
@@ -30,7 +50,8 @@ export async function apiFetch<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const base = resolveApiBase();
+  const res = await fetch(`${base}${path}`, {
     ...options,
     headers,
     cache: "no-store",
@@ -51,6 +72,9 @@ export async function apiFetch<T>(
 }
 
 export function getExportUrl(format: "markdown" | "json" | "csv"): string {
-  return `${API_BASE}/api/reports/export?format=${format}`;
+  return `${resolveApiBase()}/api/reports/export?format=${format}`;
 }
 
+export function getApiUrl(path: string): string {
+  return `${resolveApiBase()}${path}`;
+}

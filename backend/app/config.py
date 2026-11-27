@@ -11,7 +11,10 @@ class Settings:
     TAGLINE: str = "See threats. Understand risks. Stay protected."
     ENVIRONMENT: str = os.getenv("THREATSCOPE_ENV", "live-feeds")
 
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./threatscope.db")
+    DATABASE_URL: str = os.getenv(
+        "DATABASE_URL",
+        "sqlite:////tmp/threatscope.db" if os.getenv("VERCEL") else "sqlite:///./threatscope.db",
+    )
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
     JWT_SECRET: str = os.getenv("JWT_SECRET", "threatscope-dev-secret-change-in-production")

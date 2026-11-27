@@ -13,11 +13,9 @@ import {
   ShieldCheck,
   ExternalLink,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getApiUrl } from "@/lib/api";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import { formatRelativeTime, severityBadgeClass, statusBadgeClass } from "@/lib/utils";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 interface AgentStatusResponse {
   active_engine: string;
@@ -354,7 +352,7 @@ export default function AnalystWorkspacePage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <a
-                    href={`${API_BASE}/api/agent/runs/${selectedRun.id}/report`}
+                    href={getApiUrl(`/api/agent/runs/${selectedRun.id}/report`)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
                   >
                     <Download className="h-3.5 w-3.5" />

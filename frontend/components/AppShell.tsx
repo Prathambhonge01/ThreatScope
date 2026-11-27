@@ -43,7 +43,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [liveToast, setLiveToast] = useState<{ title: string; severity: string } | null>(null);
 
   useEffect(() => {
-    if (pathname === "/login") return;
+    if (pathname === "/login" || !WS_BASE) return;
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
 

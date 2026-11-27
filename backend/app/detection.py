@@ -92,7 +92,10 @@ async def sync_live_threat_feeds() -> dict[str, Any]:
         except Exception:
             pass
 
-    FEEDS_FILE.write_text(json.dumps(feeds, indent=2), encoding="utf-8")
+    try:
+        FEEDS_FILE.write_text(json.dumps(feeds, indent=2), encoding="utf-8")
+    except OSError:
+        pass
     return {
         "blocklist_de_ssh": len(feeds["blocklist_de_ssh"]),
         "feodo_tracker_c2": len(feeds["feodo_tracker_c2"]),
@@ -131,7 +134,10 @@ async def _resolve_real_geo(ip_address: str) -> dict[str, Any]:
                 "asn": (item.get("as") or "AS0000").split()[0],
             }
             cache[ip_address] = resolved
-            GEO_CACHE_FILE.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+            try:
+                GEO_CACHE_FILE.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+            except OSError:
+                pass
             return resolved
     except Exception:
         pass

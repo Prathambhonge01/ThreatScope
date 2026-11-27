@@ -12,11 +12,9 @@ import {
   ExternalLink,
   Download,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getApiUrl } from "@/lib/api";
 import { AgentRun, Incident } from "@/lib/types";
 import { severityBadgeClass, statusBadgeClass } from "@/lib/utils";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 interface AnalystAgentPanelProps {
   targetType: "alert" | "incident" | "event" | "ip";
@@ -172,7 +170,7 @@ export const AnalystAgentPanel: React.FC<AnalystAgentPanelProps> = ({
 
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href={`${API_BASE}/api/agent/runs/${latest.id}/report`}
+                href={getApiUrl(`/api/agent/runs/${latest.id}/report`)}
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
               >
                 <Download className="h-3.5 w-3.5" />

@@ -13,7 +13,7 @@ import {
   ExternalLink,
   Save,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, getApiUrl } from "@/lib/api";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import {
   formatRelativeTime,
@@ -21,8 +21,6 @@ import {
   statusBadgeClass,
 } from "@/lib/utils";
 import { AnalystAgentPanel } from "@/components/AnalystAgentPanel";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 interface IncidentDetailResponse {
   incident: Incident;
@@ -122,7 +120,7 @@ export default function IncidentDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           <a
-            href={`${API_BASE}/api/incidents/${incidentId}/report`}
+            href={getApiUrl(`/api/incidents/${incidentId}/report`)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
           >
             <Download className="h-3.5 w-3.5" />
