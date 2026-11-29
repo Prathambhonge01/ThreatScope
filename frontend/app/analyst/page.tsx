@@ -2,9 +2,7 @@
 
 import React, { useState, useCallback } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
-  Bot,
   Cpu,
   Wrench,
   Sparkles,
@@ -28,7 +26,7 @@ import { useAuth } from "@/lib/auth-context";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import { cn, formatRelativeTime, severityBadgeClass, statusBadgeClass } from "@/lib/utils";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { AutoSyncBar } from "@/components/Motion";
+import { AutoSyncBar, AiIntelligenceOrb, AiOrbState } from "@/components/Motion";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SocCard, EmptyState, ErrorBanner } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -288,33 +286,24 @@ export default function AnalystWorkspacePage() {
   const providerTelemetry = draft?.provider_telemetry;
   const analystFeedback = draft?.analyst_feedback;
 
-  // Honest AI Status Orb state reflects real workflow state
-  const orbColor = running
-    ? "from-[#8B5CF6] to-[#00D9FF] shadow-[0_0_24px_rgba(139,92,246,0.55)]"
+  // State-accurate AI Intelligence Orb reflects real investigation/streaming state
+  const orbState: AiOrbState = running
+    ? liveSteps.length > 0
+      ? "streaming"
+      : "analyzing"
     : error
-    ? "from-[#EF4444] to-[#F59E0B] shadow-[0_0_16px_rgba(239,68,68,0.4)]"
+    ? "error"
     : selectedRun?.status === "approved"
-    ? "from-[#10B981] to-[#00D9FF] shadow-[0_0_16px_rgba(16,185,129,0.4)]"
-    : "from-[#8B5CF6]/80 to-[#3B82F6]/80 shadow-[0_0_14px_rgba(139,92,246,0.28)]";
+    ? "verified"
+    : "idle";
 
   return (
     <div className="space-y-5">
       <PageHeader
         eyebrow="ARTIFICIAL INTELLIGENCE • EVIDENCE-GROUNDED COPILOT"
-        title="AI SOC Analyst 2.0"
+        title="AI SOC Analyst 3.0"
         description="Prompt-isolated allowlisted tools, MITRE ATT&CK evidence mapping, grounded SOC playbooks, ML probability checks, and human-reviewed containment."
-        icon={
-          <motion.span
-            animate={running ? { scale: [1, 1.08, 1] } : { scale: 1 }}
-            transition={running ? { repeat: Infinity, duration: 1.4 } : undefined}
-            className={cn(
-              "inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br text-white",
-              orbColor
-            )}
-          >
-            <Bot className="h-4 w-4" />
-          </motion.span>
-        }
+        icon={<AiIntelligenceOrb state={orbState} size="md" />}
         actions={
           <div className="flex flex-wrap items-center gap-2.5 text-xs">
             <AutoSyncBar

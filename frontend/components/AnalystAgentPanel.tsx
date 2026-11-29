@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
-  Bot,
   CheckCircle2,
   XCircle,
   Wrench,
@@ -17,6 +16,7 @@ import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { AgentRun, Incident } from "@/lib/types";
 import { severityBadgeClass, statusBadgeClass } from "@/lib/utils";
+import { AiIntelligenceOrb } from "@/components/Motion";
 
 interface AnalystAgentPanelProps {
   targetType: "alert" | "incident" | "event" | "ip";
@@ -104,9 +104,18 @@ export const AnalystAgentPanel: React.FC<AnalystAgentPanelProps> = ({
     <div className="soc-inset rounded-2xl p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-[#1c1a3a] border border-indigo-500/35 flex items-center justify-center text-indigo-400">
-            <Bot className="h-4 w-4" />
-          </div>
+          <AiIntelligenceOrb
+            size="sm"
+            state={
+              running
+                ? "analyzing"
+                : error
+                ? "error"
+                : latest?.status === "approved"
+                ? "verified"
+                : "idle"
+            }
+          />
           <div>
             <h3 className="text-sm font-semibold text-white">
               ThreatScope AI Security Analyst

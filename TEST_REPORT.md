@@ -69,3 +69,10 @@
 - **Known Limitations**:
   - Visual contrast and responsive layout were verified via TypeScript/ESLint/Next.js production compilation; automated Playwright/browser screenshot visual regression tests are scheduled for Phase 11.
 
+## Phase 7 — Advanced Animations & Visual Effects (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **33 passed, 0 failed, 0 skipped, 1 warning** (`48.83s`).
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed in `13.2s`, static generation completed cleanly.
+- **Known Limitations**:
+  - IntersectionObserver offscreen pausing and Visual Mode (`minimal`/`balanced`/`cinematic`) DOM class toggling were verified via TypeScript compilation and Next.js build; interactive browser FPS/reduced-motion E2E checks are scheduled for Phase 11.
+

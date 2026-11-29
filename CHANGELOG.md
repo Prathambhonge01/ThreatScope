@@ -2,6 +2,17 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.7] — 2026-11-29 (Phase 7: Advanced Animations & Visual Effects)
+
+### Added
+- `MOTION_TOKENS`, `useInViewPause()`, and state-accurate `AiIntelligenceOrb` (`idle`, `analyzing`, `streaming`, `verified`, `error`) in `frontend/components/Motion.tsx` with automatic offscreen, tab-visibility, and reduced-motion pausing.
+- `VisualMode` (`minimal`, `balanced`, `cinematic`) and `shouldAnimate` / `pageVisible` state in `frontend/lib/ui-preferences.tsx`, plus a 3-mode Visual Effects selector in `frontend/app/settings/page.tsx`.
+- `.ts-visual-minimal` and `.ts-cinematic` rules in `frontend/app/globals.css`.
+
+### Changed
+- Wired `AiIntelligenceOrb` into `frontend/app/analyst/page.tsx` (updated header to `AI SOC Analyst 3.0`) and `frontend/components/AnalystAgentPanel.tsx` driven by live investigation/streaming/approval/error states.
+- Hardened `backend/tests/test_phase3_hybrid.py` against persistent-DB alert deduplication collisions using a 62,500-address `100.64.x.y` range and explicit pre-test alert cleanup.
+
 ## [3.0.0-alpha.6] — 2026-11-29 (Phase 6: Premium UI/UX Design System)
 
 ### Added

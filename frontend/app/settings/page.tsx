@@ -3,7 +3,7 @@
 import React from "react";
 import { Settings, Sun, Moon, Sparkles, Gauge, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { useUiPreferences, ReducedMotionPref } from "@/lib/ui-preferences";
+import { useUiPreferences, ReducedMotionPref, VisualMode } from "@/lib/ui-preferences";
 import { getSavedSyncInterval, saveSyncInterval, SYNC_OPTIONS } from "@/lib/use-auto-refresh";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SocCard } from "@/components/ui/Card";
@@ -17,6 +17,8 @@ export default function SettingsPage() {
     setTheme,
     effectsEnabled,
     setEffectsEnabled,
+    visualMode,
+    setVisualMode,
     reducedMotion,
     setReducedMotion,
   } = useUiPreferences();
@@ -104,6 +106,62 @@ export default function SettingsPage() {
             >
               {effectsEnabled ? "ENABLED" : "DISABLED"}
             </button>
+          </div>
+
+          <div className="space-y-1.5 text-xs">
+            <div className="font-medium text-[var(--text-secondary)]">
+              Visual Effects Mode
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: "minimal", label: "Minimal" },
+                  { id: "balanced", label: "Balanced" },
+                  { id: "cinematic", label: "Cinematic" },
+                ] as Array<{ id: VisualMode; label: string }>
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setVisualMode(m.id)}
+                  className={`py-2 px-2.5 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
+                    visualMode === m.id
+                      ? "border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]"
+                      : "border-[var(--border-default)] bg-[var(--bg-inset)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 text-xs">
+            <div className="font-medium text-[var(--text-secondary)] flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-[#8B5CF6]" /> Visual Effects Mode
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: "minimal", label: "Minimal" },
+                  { id: "balanced", label: "Balanced" },
+                  { id: "cinematic", label: "Cinematic" },
+                ] as Array<{ id: VisualMode; label: string }>
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setVisualMode(mode.id)}
+                  className={`py-2 px-2.5 rounded-xl border text-[11px] font-medium cursor-pointer transition-colors ${
+                    visualMode === mode.id
+                      ? "border-[#00D9FF] bg-[#00D9FF]/15 text-[#00D9FF]"
+                      : "border-[var(--border-default)] bg-[var(--bg-inset)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-1.5 text-xs">

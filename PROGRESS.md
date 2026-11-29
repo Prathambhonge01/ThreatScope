@@ -8,8 +8,8 @@
 | Phase 4 | AI SOC Analyst 3.0 | Completed | Multi-layer guardrails (Unicode `Cf` stripping, secret redaction, role-impersonation isolation, tool/time budgets), source-cited `evidence_verification`, `ALLOW_EXTERNAL_AI_PROVIDERS` privacy control + provider telemetry, and synthetic AI eval suite; 30/30 backend tests + lint + 24/24 frontend build passing. |
 | Phase 5 | Backend & Database Reliability | Completed | Concurrency-safe `IntegrityError` idempotency fallback in `analyze_and_ingest_event()`, Celery `TRANSIENT_ERRORS` classification, graceful worker shutdown/time limits & TTL-cached `get_celery_worker_status()`, multi-component `GET /api/system/health` (`components` matrix + `job_queues`), and 7-column Component Health Matrix UI; 33/33 backend tests + lint + 24/24 frontend build passing. |
 | Phase 6 | Premium UI/UX Design System | Completed | Refined Midnight Intelligence `#050810`–`#162033` dark & light palette tokens, `.ts-glass` surfaces, `.ts-tabular`/`.ts-eyebrow`/`.ts-kbd` typography & `:focus-visible` rings, new `Badge` & `DataTable` primitives, scroll-locked `Modal`, theme-aware `ErrorBanner`/`Button`, and ThreatScope 3.0 header/title polish; 33/33 backend tests + lint + 24/24 frontend build passing. |
-| Phase 7 | Advanced Animations & Visual Effects | Pending | Ready to begin upon approval |
-| Phase 8 | Dashboard & Workspace Improvements | Pending | — |
+| Phase 7 | Advanced Animations & Visual Effects | Completed | Standardized `MOTION_TOKENS`, `useInViewPause` offscreen/tab-visibility pausing, `VisualMode` (`minimal` / `balanced` / `cinematic`) in `ui-preferences.tsx` & Settings UI, reduced-motion CSS overrides, and state-accurate `AiIntelligenceOrb` wired into AI SOC Analyst 3.0 & `AnalystAgentPanel`; 33/33 backend tests + lint + 24/24 frontend build passing. |
+| Phase 8 | Dashboard & Workspace Improvements | Pending | Ready to begin upon approval |
 | Phase 9 | ThreatScope Detection Lab | Pending | — |
 | Phase 10 | Performance Optimization | Pending | — |
 | Phase 11 | Testing & Quality Assurance | Pending | — |

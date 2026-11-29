@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import MLModelVersion, MLPredictionLog
+from app.models import Alert, MLModelVersion, MLPredictionLog
 
 
 def _login(client: TestClient, email: str, password: str) -> dict[str, str]:
@@ -53,7 +53,10 @@ def test_hybrid_detection_fallback_and_ml_fusion(monkeypatch, tmp_path):
         train_res = client.post("/api/ml/train", json={"test_ratio": 0.25}, headers=analyst)
         assert train_res.status_code == 200, train_res.text
 
-        ip2 = f"203.0.113.{(int(tag[2:4], 16) % 180) + 20}"
+        ip2 = f"100.64.{(int(tag[2:4], 16) % 250) + 1}.{(int(tag[4:6], 16) % 250) + 1}"
+        with SessionLocal() as db:
+            db.query(Alert).filter(Alert.source_ip == ip2).delete()
+            db.commit()
         r2 = client.post(
             "/api/events/ingest",
             json={
