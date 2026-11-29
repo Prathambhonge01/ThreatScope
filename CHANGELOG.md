@@ -2,6 +2,12 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.11] — 2026-11-29 (Phase 11: Testing & Quality Assurance)
+
+### Added
+- `backend/tests/test_phase11_qa_suite.py` — Cross-layer E2E & security QA suite (`test_e2e_ingest_lab_ai_incident_and_report_export`, `test_security_headers_and_private_api_auth_gate`, `test_gzip_compression_and_large_response_integrity`).
+- Full Phase 11 QA ledger in `TEST_REPORT.md` covering 38/38 backend tests, strict TypeScript (`tsc --noEmit`), ESLint, and 25/25 Next.js production routes.
+
 ## [3.0.0-alpha.10] — 2026-11-29 (Phase 10: Performance Optimization)
 
 ### Added

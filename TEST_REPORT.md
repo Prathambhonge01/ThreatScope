@@ -101,3 +101,15 @@
 - **Known Limitations**:
   - Runtime Lighthouse/memory profiling on a physical 8 GB RAM Windows/Linux browser session was not automated in offline unit runs; backend endpoint budgets (`<3.0s`) and bundle compilation were verified.
 
+## Phase 11 — Testing & Quality Assurance (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **38 passed, 0 failed, 0 skipped, 1 warning** (`47.48s`) across 13 test files.
+  - Newly added (`tests/test_phase11_qa_suite.py`):
+    - `test_e2e_ingest_lab_ai_incident_and_report_export` — PASSED
+    - `test_security_headers_and_private_api_auth_gate` — PASSED
+    - `test_gzip_compression_and_large_response_integrity` — PASSED
+- **Frontend TypeScript (`npx tsc --noEmit`)**: **0 errors**.
+- **Frontend Lint (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend Production Build (`npm run build`)**: **25/25 routes built** cleanly (`4.9s` TypeScript check, `2.5s` static page generation).
+- **Known Limitations**:
+  - Live browser Playwright visual/accessibility DOM audits and live external LLM/Redis-broker integration tests were not executed in the offline CI environment; all API contracts, auth gates, ML integrity, AI guardrails, and isolated lab invariants passed deterministically.
+
