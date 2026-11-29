@@ -31,6 +31,10 @@ import {
   Sliders,
   BrainCircuit,
   BarChart3,
+  Network,
+  Grid3X3,
+  HardDrive,
+  ServerCog,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
@@ -46,13 +50,17 @@ const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, group: "OVERVIEW" },
   { href: "/live", label: "Live Monitoring", icon: Radio, group: "OVERVIEW" },
   { href: "/system-health", label: "System Health", icon: HeartPulse, group: "OVERVIEW" },
+  { href: "/collectors", label: "Collectors", icon: ServerCog, group: "OVERVIEW" },
   { href: "/events", label: "Event Explorer", icon: Activity, group: "SECURITY OPERATIONS" },
   { href: "/alerts", label: "Alerts", icon: Bell, group: "SECURITY OPERATIONS" },
   { href: "/incidents", label: "Incidents", icon: Flame, group: "SECURITY OPERATIONS" },
+  { href: "/assets", label: "Monitored Assets", icon: HardDrive, group: "SECURITY OPERATIONS" },
   { href: "/analyst", label: "AI SOC Analyst", icon: Bot, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/ml", label: "ML Detection", icon: BrainCircuit, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/ml-analytics", label: "Model Analytics", icon: BarChart3, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/intel", label: "Threat Intelligence", icon: Globe2, group: "THREAT INTELLIGENCE" },
+  { href: "/hunting", label: "Threat Hunting", icon: Network, group: "THREAT INTELLIGENCE" },
+  { href: "/mitre", label: "MITRE ATT&CK", icon: Grid3X3, group: "THREAT INTELLIGENCE" },
   { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "ADMINISTRATION" },
   { href: "/rules", label: "Detection Rules", icon: Sliders, group: "ADMINISTRATION" },
   { href: "/admin", label: "Users & Audit Logs", icon: Users, group: "ADMINISTRATION" },

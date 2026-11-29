@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback } from "react";
 import Link from "next/link";
-import { Flame, PlusCircle, Send, X, ArrowUpRight, Lock } from "lucide-react";
+import { Flame, PlusCircle, Send, X, ArrowUpRight, Lock, LayoutGrid, List } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { Incident } from "@/lib/types";
@@ -18,6 +18,7 @@ export default function IncidentsPage() {
   const { canMutate } = useAuth();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [selected, setSelected] = useState<Incident | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "kanban">("list");
   const [noteInput, setNoteInput] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -121,6 +122,26 @@ export default function IncidentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex rounded-xl border border-[#1e293b] bg-[#0b101b] p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                viewMode === "list" ? "bg-[#3B82F6] text-white font-medium" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" /> Split List
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("kanban")}
+              className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                viewMode === "kanban" ? "bg-[#3B82F6] text-white font-medium" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" /> Kanban Board
+            </button>
+          </div>
           <AutoSyncBar
             intervalMs={intervalMs}
             setIntervalMs={setIntervalMs}
@@ -149,6 +170,82 @@ export default function IncidentsPage() {
       {error && (
         <div className="rounded-xl border border-red-500/35 bg-[#2a1219] px-4 py-2.5 text-xs text-red-300">
           {error}
+        </div>
+      )}
+
+      {viewMode === "kanban" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-up">
+          {(["open", "investigating", "contained", "resolved"] as const).map((col) => {
+            const colItems = incidents.filter((inc) => inc.status === col);
+            return (
+              <div key={col} className="soc-card p-3.5 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#1e293b] pb-2">
+                  <span className="text-xs font-mono uppercase font-semibold text-slate-200">{col}</span>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#0b101b] text-[#00D9FF]">
+                    {colItems.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                  {colItems.length === 0 ? (
+                    <div className="text-[11px] text-slate-500 py-4 text-center">No incidents</div>
+                  ) : (
+                    colItems.map((inc) => (
+                      <div
+                        key={inc.id}
+                        onClick={() => setSelected(inc)}
+                        className={`rounded-xl border p-3 cursor-pointer transition-all space-y-2 ${
+                          selected?.id === inc.id
+                            ? "border-[#00D9FF] bg-[#162238]"
+                            : "border-[#1e293b] bg-[#0b101b] hover:border-[#334155]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono text-sky-400">{inc.incident_code}</span>
+                          <span
+                            className={`text-[10px] uppercase font-mono px-1.5 py-0.5 rounded border ${severityBadgeClass(
+                              inc.severity
+                            )}`}
+                          >
+                            {inc.severity}
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-white line-clamp-2">{inc.title}</div>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                          <span>{inc.source_ip || "internal"}</span>
+                          <span>{inc.assignee_name}</span>
+                        </div>
+                        {canMutate && col !== "resolved" && (
+                          <div className="pt-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const nextStage =
+                                  col === "open"
+                                    ? "investigating"
+                                    : col === "investigating"
+                                    ? "contained"
+                                    : "resolved";
+                                updateIncident(inc.id, { status: nextStage });
+                              }}
+                              className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#162033] text-[#00D9FF] border border-[#00D9FF]/30 hover:bg-[#00D9FF]/15 cursor-pointer"
+                            >
+                              Move →{" "}
+                              {col === "open"
+                                ? "Investigating"
+                                : col === "investigating"
+                                ? "Contained"
+                                : "Resolved"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

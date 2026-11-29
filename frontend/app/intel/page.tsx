@@ -16,6 +16,7 @@ import { AlertItem, IPIntelligence, SecurityEvent } from "@/lib/types";
 import { formatRelativeTime, severityBadgeClass } from "@/lib/utils";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { AutoSyncBar } from "@/components/Motion";
+import { GeoThreatMap, GeoThreat } from "@/components/GeoThreatMap";
 
 interface IPInspectionResponse {
   intel: IPIntelligence;
@@ -30,13 +31,19 @@ function IntelContent() {
   const [queryIp, setQueryIp] = useState(initialIp);
   const [inspection, setInspection] = useState<IPInspectionResponse | null>(null);
   const [allIps, setAllIps] = useState<IPIntelligence[]>([]);
+  const [geoThreats, setGeoThreats] = useState<GeoThreat[]>([]);
+  const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadRegistry = useCallback(async () => {
     try {
-      const list = await apiFetch<IPIntelligence[]>("/api/intel/ips");
+      const [list, geo] = await Promise.all([
+        apiFetch<IPIntelligence[]>("/api/intel/ips"),
+        apiFetch<GeoThreat[]>("/api/intel/geo"),
+      ]);
       setAllIps(list);
+      setGeoThreats(geo);
     } catch {
       // ignore transient error
     }
@@ -124,6 +131,12 @@ function IntelContent() {
           onSyncNow={triggerSync}
         />
       </div>
+
+      <GeoThreatMap
+        threats={geoThreats}
+        selectedCountryCode={selectedRegion}
+        onSelectCountry={(t) => setSelectedRegion(t ? t.country_code : null)}
+      />
 
       {/* Search & Presets */}
       <form
@@ -335,9 +348,24 @@ function IntelContent() {
       )}
 
       <div className="soc-card p-5 animate-fade-up delay-3">
-        <h3 className="text-sm font-semibold text-white mb-3">
-          Tracked IP Intelligence Registry ({allIps.length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-semibold text-white">
+            Tracked IP Intelligence Registry (
+            {selectedRegion
+              ? allIps.filter((i) => i.country_code === selectedRegion).length
+              : allIps.length}
+            )
+          </h3>
+          {selectedRegion && (
+            <button
+              type="button"
+              onClick={() => setSelectedRegion(null)}
+              className="text-xs font-mono text-[#00D9FF] hover:underline cursor-pointer"
+            >
+              Clear region filter ({selectedRegion})
+            </button>
+          )}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#1e293b] text-[11px] uppercase font-mono text-slate-400">
@@ -351,7 +379,10 @@ function IntelContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1e293b]">
-              {allIps.map((item) => (
+              {(selectedRegion
+                ? allIps.filter((item) => item.country_code === selectedRegion)
+                : allIps
+              ).map((item) => (
                 <tr
                   key={item.id}
                   onClick={() => inspect(item.ip_address)}

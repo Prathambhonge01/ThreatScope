@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from .auth import authenticate_ws_token
 from .config import get_settings
 from .database import Base, SessionLocal, engine, ensure_schema_columns
-from .routers import agent, auth_users, ml, operations, telemetry
+from .routers import agent, auth_users, ml, operations, telemetry, workspaces
 from .seed import seed_database_async
 from .services.logging_config import get_logger
 from .ws import ws_manager
@@ -115,6 +115,7 @@ app.include_router(telemetry.router)
 app.include_router(operations.router)
 app.include_router(agent.router)
 app.include_router(ml.router)
+app.include_router(workspaces.router)
 
 
 @app.get("/health")
