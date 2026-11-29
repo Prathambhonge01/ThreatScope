@@ -2,6 +2,13 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.4] — 2026-11-29 (Phase 4: AI SOC Analyst 3.0)
+### AI Engineering & Safety
+- Upgraded `backend/app/services/ai_guardrails.py` with Unicode NFKC + invisible `Cf` character stripping, credential/JWT/API-key redaction (`redact_sensitive_data`), structural role-impersonation neutralization, `InvestigationBudget` tool/time limits, and `validate_structured_verification`.
+- Added explicit `evidence_verification` (`observed_facts`, `model_assessments`, `hypotheses`, `uncertainty_notes`, `unsupported_claims_filtered`) and `provider_telemetry` (`provider`, `privacy_mode`, `token_usage`, `ALLOW_EXTERNAL_AI_PROVIDERS`) in `backend/app/agent.py`.
+- Surfaced Verified Observed Facts, Hypotheses, Uncertainty Notes, and Privacy Mode badges in `frontend/app/analyst/page.tsx`.
+- Added AI evaluation test suite (`backend/tests/test_phase4_ai_eval.py`).
+
 ## [3.0.0-alpha.3] — 2026-11-29 (Phase 3: ThreatScope Hybrid Detection Engine)
 ### Detection Engineering
 - Added `backend/app/services/hybrid_detection.py` (`fuse_detection_signals`) combining deterministic rule scores, correlation signals, IP threat intel, and compatible active ML model predictions + companion Isolation Forest anomaly scores.

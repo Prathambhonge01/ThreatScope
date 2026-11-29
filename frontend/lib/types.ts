@@ -183,7 +183,22 @@ export interface AgentRun {
     security_guardrails?: {
       injection_detected: boolean;
       flagged_fields: string[];
+      defense_layers?: string[];
       tool_policy: string;
+      budget_used?: { tools: number; max_tools: number };
+    };
+    evidence_verification?: {
+      observed_facts: Array<{ statement: string; evidence_ref: string }>;
+      hypotheses: string[];
+      uncertainty_notes: string[];
+      unsupported_claims_filtered?: number;
+    };
+    provider_telemetry?: {
+      provider: string;
+      privacy_mode: string;
+      token_usage?: Record<string, number | null> | null;
+      timeout_seconds?: number;
+      error?: string | null;
     };
     analyst_feedback?: {
       rating: "helpful" | "partially_accurate" | "inaccurate";

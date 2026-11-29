@@ -41,3 +41,13 @@
 - **Known Limitations**:
   - Hybrid fusion blends rule risk and ML probability with a rule-floor (`max(rule_risk, 0.65 * rule_risk + 0.35 * ml_risk)`), so ML can elevate borderline events without suppressing deterministic high-severity rules.
 
+## Phase 4 — AI SOC Analyst 3.0 (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **30 passed, 0 failed, 0 skipped, 1 warning** (`36.83s`).
+  - Newly added (`tests/test_phase4_ai_eval.py`):
+    - `test_ai_secret_redaction_role_isolation_and_budget` — PASSED
+    - `test_ai_evaluation_suite_synthetic_defensive_investigations` — PASSED
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed cleanly.
+- **Known Limitations**:
+  - External OpenAI/Ollama token-usage telemetry was tested via structural contract and deterministic fallback paths; live external LLM calls were not executed in offline CI/unit runs.
+

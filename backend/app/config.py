@@ -53,6 +53,9 @@ class Settings:
         self.OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "")
         self.OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.1")
         self.OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+        self.ALLOW_EXTERNAL_AI_PROVIDERS: bool = (
+            os.getenv("ALLOW_EXTERNAL_AI_PROVIDERS", "true").lower() == "true"
+        )
 
         self.MAX_IMPORT_BYTES: int = int(os.getenv("MAX_IMPORT_BYTES", str(5 * 1024 * 1024)))
         self.MAX_WS_CONNECTIONS: int = int(os.getenv("MAX_WS_CONNECTIONS", "200"))

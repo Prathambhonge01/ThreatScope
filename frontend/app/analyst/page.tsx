@@ -284,6 +284,8 @@ export default function AnalystWorkspacePage() {
   const runbooks = draft?.matched_runbooks || [];
   const mlAssessment = draft?.ml_assessment;
   const guardrails = draft?.security_guardrails;
+  const evidenceVerification = draft?.evidence_verification;
+  const providerTelemetry = draft?.provider_telemetry;
   const analystFeedback = draft?.analyst_feedback;
 
   // Honest AI Status Orb state reflects real workflow state
@@ -545,6 +547,11 @@ export default function AnalystWorkspacePage() {
                     <span className="text-[var(--text-secondary)] font-mono">
                       {selectedRun.model_used} • {selectedRun.latency_ms}ms
                     </span>
+                    {providerTelemetry && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#243247] bg-[var(--bg-inset)] text-[var(--text-secondary)]">
+                        {providerTelemetry.privacy_mode.replaceAll("_", " ")}
+                      </span>
+                    )}
                     {guardrails && (
                       <span
                         className={cn(
@@ -662,6 +669,42 @@ export default function AnalystWorkspacePage() {
               <div className="rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] p-4 text-xs text-[var(--text-primary)] whitespace-pre-line leading-relaxed">
                 {selectedRun.summary}
               </div>
+
+              {/* Evidence Verification: Observed Facts vs Hypotheses vs Uncertainty */}
+              {evidenceVerification && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] p-3.5 space-y-2">
+                    <div className="font-semibold text-emerald-300 flex items-center justify-between">
+                      <span>Verified Observed Facts ({evidenceVerification.observed_facts.length})</span>
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">Source-Cited</span>
+                    </div>
+                    <ul className="space-y-1.5 text-[11px] text-[var(--text-secondary)]">
+                      {evidenceVerification.observed_facts.map((fact, idx) => (
+                        <li key={idx} className="leading-snug">
+                          <span className="font-mono text-[#00D9FF] mr-1.5">[{fact.evidence_ref}]</span>
+                          {fact.statement}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] p-3.5 space-y-2">
+                    <div className="font-semibold text-amber-300">Hypotheses &amp; Uncertainty</div>
+                    {evidenceVerification.hypotheses.map((h, idx) => (
+                      <div key={`h-${idx}`} className="text-[11px] text-[var(--text-primary)]">
+                        <span className="font-mono text-purple-300 mr-1">Hypothesis:</span>
+                        {h}
+                      </div>
+                    ))}
+                    {evidenceVerification.uncertainty_notes.map((u, idx) => (
+                      <div key={`u-${idx}`} className="text-[11px] text-amber-200/80">
+                        <span className="font-mono text-amber-400 mr-1">Uncertainty:</span>
+                        {u}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* MITRE ATT&CK Mappings */}
               {mitreMappings.length > 0 && (
