@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
@@ -13,39 +14,51 @@ from ..services.runbooks import MITRE_DEFINITIONS
 
 router = APIRouter(tags=["Threat Intelligence & Investigation Workspaces"])
 
+_CRIT_HIGH = SecurityEvent.severity.in_(("critical", "high"))
+
+
+def _asset_key_expr():
+    """Asset identity: hostname, else destination IP, else source system (empty strings ignored)."""
+    return func.coalesce(
+        func.nullif(SecurityEvent.hostname, ""),
+        func.nullif(SecurityEvent.destination_ip, ""),
+        func.nullif(SecurityEvent.source_system, ""),
+    )
+
 
 @router.get("/api/intel/geo")
 def get_geo_intel_regions(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Aggregate approximate geographic origins from recorded security telemetry."""
-    events = db.query(SecurityEvent).all()
-    geo_map: dict[str, dict[str, Any]] = defaultdict(
-        lambda: {
-            "country": "",
-            "country_code": "",
-            "count": 0,
-            "critical": 0,
-            "lat": 0.0,
-            "lon": 0.0,
-            "max_risk": 0,
-        }
+    """Aggregate approximate geographic origins in SQL. Coordinates are the mean of recorded event coordinates."""
+    rows = (
+        db.query(
+            SecurityEvent.country_code,
+            func.max(SecurityEvent.country),
+            func.count(SecurityEvent.id),
+            func.sum(case((_CRIT_HIGH, 1), else_=0)),
+            func.avg(SecurityEvent.latitude),
+            func.avg(SecurityEvent.longitude),
+            func.max(SecurityEvent.risk_score),
+        )
+        .filter(SecurityEvent.country_code.isnot(None), SecurityEvent.country_code != "XX")
+        .group_by(SecurityEvent.country_code)
+        .order_by(func.count(SecurityEvent.id).desc())
+        .all()
     )
-    for ev in events:
-        if not ev.country_code or ev.country_code == "XX":
-            continue
-        entry = geo_map[ev.country_code]
-        entry["country"] = ev.country
-        entry["country_code"] = ev.country_code
-        entry["count"] += 1
-        if ev.severity in ("critical", "high"):
-            entry["critical"] += 1
-        entry["lat"] = ev.latitude
-        entry["lon"] = ev.longitude
-        entry["max_risk"] = max(entry["max_risk"], ev.risk_score)
-
-    return sorted(geo_map.values(), key=lambda x: x["count"], reverse=True)
+    return [
+        {
+            "country": country or "",
+            "country_code": code,
+            "count": int(count),
+            "critical": int(crit or 0),
+            "lat": float(lat or 0.0),
+            "lon": float(lon or 0.0),
+            "max_risk": int(max_risk or 0),
+        }
+        for code, country, count, crit, lat, lon, max_risk in rows
+    ]
 
 
 @router.get("/api/hunting/graph")
@@ -141,67 +154,103 @@ def get_hunting_correlation_graph(
     }
 
 
+_TECHNIQUE_EVENT_TYPES: dict[str, tuple[str, ...]] = {
+    "T1110": ("failed_login", "brute_force"),
+    "T1068": ("privilege_escalation",),
+    "T1190": ("anomalous_access",),
+    "T1106": ("api_abuse",),
+    "T1046": ("port_scan",),
+    "T1071": ("malware_callback", "malware_beacon"),
+}
+
+
+def _covering_rules(tech_id: str, rules: list[DetectionRule]) -> list[str]:
+    out = []
+    for r in rules:
+        if not r.is_enabled:
+            continue
+        name = r.name.lower()
+        if (
+            (tech_id == "T1110" and "brute" in r.rule_type.lower())
+            or (tech_id == "T1078" and "compromise" in name)
+            or (tech_id == "T1190" and ("http" in name or "sql" in name or "anomal" in name))
+            or (tech_id == "T1046" and "scan" in name)
+            or (tech_id == "T1071" and ("malware" in name or "c2" in name))
+            or (tech_id == "T1068" and "privilege" in name)
+        ):
+            out.append(r.name)
+    return out
+
+
 @router.get("/api/mitre/matrix")
 def get_mitre_attack_matrix(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Map real recorded telemetry and enabled detection rules to MITRE ATT&CK tactics & techniques."""
-    events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).all()
+    """Map recorded telemetry and enabled detection rules to MITRE ATT&CK, using SQL aggregation."""
     rules = db.query(DetectionRule).all()
 
-    technique_event_types: dict[str, set[str]] = {
-        "T1110": {"failed_login", "brute_force"},
-        "T1078": {"successful_login"},
-        "T1068": {"privilege_escalation"},
-        "T1190": {"anomalous_access"},
-        "T1106": {"api_abuse"},
-        "T1046": {"port_scan"},
-        "T1071": {"malware_callback", "malware_beacon"},
+    type_stats = {
+        etype: (int(cnt), int(max_risk or 0), last_ts)
+        for etype, cnt, max_risk, last_ts in db.query(
+            SecurityEvent.event_type,
+            func.count(SecurityEvent.id),
+            func.max(SecurityEvent.risk_score),
+            func.max(SecurityEvent.timestamp),
+        )
+        .group_by(SecurityEvent.event_type)
+        .all()
     }
 
-    # Pre-check IPs that had both failed_login and successful_login for T1078
-    ip_types: dict[str, set[str]] = defaultdict(set)
-    for ev in events:
-        ip_types[ev.source_ip].add(ev.event_type)
-    post_failure_ips = {
-        ip for ip, etypes in ip_types.items() if "failed_login" in etypes and "successful_login" in etypes
-    }
+    failed_ips = select(SecurityEvent.source_ip).where(SecurityEvent.event_type == "failed_login").distinct()
+
+    def recent_ips(*conditions: Any) -> list[str]:
+        """Up to 5 distinct source IPs among the 200 most recent matching events (index-friendly, no full group-by)."""
+        rows = (
+            db.query(SecurityEvent.source_ip)
+            .filter(*conditions)
+            .order_by(SecurityEvent.timestamp.desc())
+            .limit(200)
+            .all()
+        )
+        seen: list[str] = []
+        for (ip,) in rows:
+            if ip not in seen:
+                seen.append(ip)
+            if len(seen) == 5:
+                break
+        return seen
 
     techniques: list[dict[str, Any]] = []
     for tech_id, meta in MITRE_DEFINITIONS.items():
         if tech_id == "T1078":
-            matched = [
-                e for e in events if e.event_type == "successful_login" and e.source_ip in post_failure_ips
-            ]
+            # Successful logins from IPs that previously produced failed logins.
+            cond = (SecurityEvent.event_type == "successful_login", SecurityEvent.source_ip.in_(failed_ips))
+            count, max_risk, last_ts = db.query(
+                func.count(SecurityEvent.id),
+                func.max(SecurityEvent.risk_score),
+                func.max(SecurityEvent.timestamp),
+            ).filter(*cond).one()
+            count, max_risk = int(count or 0), int(max_risk or 0)
+            ips = recent_ips(*cond) if count else []
         else:
-            types = technique_event_types.get(tech_id, set())
-            matched = [e for e in events if e.event_type in types]
-
-        covered_rules = [
-            r.name
-            for r in rules
-            if r.is_enabled
-            and (
-                (tech_id == "T1110" and "brute" in r.rule_type.lower())
-                or (tech_id == "T1078" and "compromise" in r.name.lower())
-                or (tech_id == "T1190" and ("http" in r.name.lower() or "sql" in r.name.lower() or "anomal" in r.name.lower()))
-                or (tech_id == "T1046" and "scan" in r.name.lower())
-                or (tech_id == "T1071" and ("malware" in r.name.lower() or "c2" in r.name.lower()))
-                or (tech_id == "T1068" and "privilege" in r.name.lower())
-            )
-        ]
+            types = _TECHNIQUE_EVENT_TYPES.get(tech_id, ())
+            stats = [type_stats[t] for t in types if t in type_stats]
+            count = sum(s[0] for s in stats)
+            max_risk = max((s[1] for s in stats), default=0)
+            last_ts = max((s[2] for s in stats if s[2] is not None), default=None)
+            ips = recent_ips(SecurityEvent.event_type.in_(types)) if count else []
 
         techniques.append(
             {
                 "technique_id": tech_id,
                 "tactic": meta["tactic"],
                 "name": meta["name"],
-                "observed_events": len(matched),
-                "max_risk": max((e.risk_score for e in matched), default=0),
-                "source_ips": sorted({e.source_ip for e in matched})[:5],
-                "covered_by_rules": covered_rules,
-                "last_seen": matched[0].timestamp.isoformat() if matched else None,
+                "observed_events": count,
+                "max_risk": max_risk,
+                "source_ips": ips,
+                "covered_by_rules": _covering_rules(tech_id, rules),
+                "last_seen": last_ts.isoformat() if last_ts else None,
             }
         )
 
@@ -217,66 +266,68 @@ def list_monitored_assets(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Inventory monitored assets observed across normalized telemetry, alerts, and incidents."""
-    events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).all()
-    alerts = db.query(Alert).all()
-    incidents = db.query(Incident).all()
+    """Inventory monitored assets via grouped SQL queries (no per-event object loading)."""
+    key = _asset_key_expr()
 
-    alert_by_event = defaultdict(int)
-    for al in alerts:
-        if al.event_id:
-            alert_by_event[al.event_id] += 1
+    base_rows = (
+        db.query(
+            key.label("asset"),
+            func.max(SecurityEvent.destination_ip),
+            func.count(SecurityEvent.id),
+            func.sum(case((_CRIT_HIGH, 1), else_=0)),
+            func.max(SecurityEvent.risk_score),
+            func.max(SecurityEvent.timestamp),
+            func.count(func.distinct(func.nullif(SecurityEvent.endpoint, ""))),
+        )
+        .group_by(key)
+        .all()
+    )
 
-    asset_map: dict[str, dict[str, Any]] = {}
-    for ev in events:
-        asset_key = ev.hostname or ev.destination_ip or ev.source_system
-        if not asset_key:
-            continue
-        if asset_key not in asset_map:
-            asset_map[asset_key] = {
-                "asset_name": asset_key,
-                "destination_ip": ev.destination_ip,
-                "source_systems": set(),
-                "event_count": 0,
-                "critical_high_count": 0,
-                "alert_count": 0,
-                "incident_count": 0,
-                "max_risk": 0,
-                "last_seen": ev.timestamp.isoformat(),
-                "vector_counts": Counter(),
-                "endpoints": set(),
-            }
-        entry = asset_map[asset_key]
-        entry["source_systems"].add(ev.source_system)
-        entry["event_count"] += 1
-        if ev.severity in ("critical", "high"):
-            entry["critical_high_count"] += 1
-        entry["alert_count"] += alert_by_event.get(ev.id, 0)
-        entry["max_risk"] = max(entry["max_risk"], ev.risk_score)
-        entry["vector_counts"][ev.event_type] += 1
-        if ev.endpoint:
-            entry["endpoints"].add(ev.endpoint)
+    vectors: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    for asset, etype, cnt in (
+        db.query(key, SecurityEvent.event_type, func.count(SecurityEvent.id))
+        .group_by(key, SecurityEvent.event_type)
+        .all()
+    ):
+        vectors[asset].append((etype, int(cnt)))
 
-    for inc in incidents:
-        for asset in inc.affected_assets or []:
-            if asset in asset_map:
-                asset_map[asset]["incident_count"] += 1
+    systems: dict[str, set[str]] = defaultdict(set)
+    for asset, sys_name in db.query(key, SecurityEvent.source_system).distinct().all():
+        if sys_name:
+            systems[asset].add(sys_name)
+
+    alert_counts = {
+        asset: int(cnt)
+        for asset, cnt in db.query(key, func.count(Alert.id))
+        .select_from(Alert)
+        .join(SecurityEvent, SecurityEvent.id == Alert.event_id)
+        .group_by(key)
+        .all()
+    }
+
+    incident_counts: dict[str, int] = defaultdict(int)
+    for (assets_list,) in db.query(Incident.affected_assets).all():
+        for asset in assets_list or []:
+            incident_counts[asset] += 1
 
     assets = []
-    for item in asset_map.values():
+    for asset, dest_ip, cnt, crit, max_risk, last_ts, endpoints in base_rows:
+        if not asset:
+            continue
+        top = sorted(vectors.get(asset, []), key=lambda v: v[1], reverse=True)[:3]
         assets.append(
             {
-                "asset_name": item["asset_name"],
-                "destination_ip": item["destination_ip"],
-                "source_systems": sorted(item["source_systems"]),
-                "event_count": item["event_count"],
-                "critical_high_count": item["critical_high_count"],
-                "alert_count": item["alert_count"],
-                "incident_count": item["incident_count"],
-                "max_risk": item["max_risk"],
-                "last_seen": item["last_seen"],
-                "top_vectors": [k for k, _ in item["vector_counts"].most_common(3)],
-                "endpoints_count": len(item["endpoints"]),
+                "asset_name": asset,
+                "destination_ip": dest_ip or "",
+                "source_systems": sorted(systems.get(asset, set())),
+                "event_count": int(cnt),
+                "critical_high_count": int(crit or 0),
+                "alert_count": alert_counts.get(asset, 0),
+                "incident_count": incident_counts.get(asset, 0),
+                "max_risk": int(max_risk or 0),
+                "last_seen": last_ts.isoformat() if last_ts else "",
+                "top_vectors": [v[0] for v in top],
+                "endpoints_count": int(endpoints or 0),
             }
         )
 
@@ -289,55 +340,56 @@ def list_telemetry_collectors(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Aggregate real telemetry collector/source_system health and parser status."""
-    events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).all()
-    grouped: dict[str, dict[str, Any]] = {}
+    """Aggregate collector (source_system) health and parser status via grouped SQL."""
+    base_rows = (
+        db.query(
+            SecurityEvent.source_system,
+            func.count(SecurityEvent.id),
+            func.max(SecurityEvent.timestamp),
+            func.count(func.distinct(func.nullif(SecurityEvent.hostname, ""))),
+        )
+        .group_by(SecurityEvent.source_system)
+        .all()
+    )
 
-    for ev in events:
-        sys_name = ev.source_system or "unknown-collector"
-        if sys_name not in grouped:
-            grouped[sys_name] = {
-                "collector": sys_name,
-                "total_events": 0,
-                "parsed_count": 0,
-                "partial_count": 0,
-                "failed_count": 0,
-                "origins": Counter(),
-                "last_event_at": ev.timestamp.isoformat(),
-                "unique_hosts": set(),
-            }
-        g = grouped[sys_name]
-        g["total_events"] += 1
-        if ev.parse_status == "parsed":
-            g["parsed_count"] += 1
-        elif ev.parse_status == "partial":
-            g["partial_count"] += 1
-        else:
-            g["failed_count"] += 1
-        g["origins"][ev.data_origin] += 1
-        if ev.hostname:
-            g["unique_hosts"].add(ev.hostname)
+    parse_counts: dict[str, dict[str, int]] = defaultdict(lambda: {"parsed": 0, "partial": 0, "failed": 0})
+    for sys_name, status, cnt in (
+        db.query(SecurityEvent.source_system, SecurityEvent.parse_status, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.source_system, SecurityEvent.parse_status)
+        .all()
+    ):
+        bucket = status if status in ("parsed", "partial") else "failed"
+        parse_counts[sys_name][bucket] += int(cnt)
+
+    origins: dict[str, dict[str, int]] = defaultdict(dict)
+    for sys_name, origin, cnt in (
+        db.query(SecurityEvent.source_system, SecurityEvent.data_origin, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.source_system, SecurityEvent.data_origin)
+        .all()
+    ):
+        origins[sys_name][origin] = int(cnt)
 
     collectors = []
-    for g in grouped.values():
-        total = max(g["total_events"], 1)
-        parse_success_pct = round((g["parsed_count"] / total) * 100, 1)
-        status = "degraded" if g["failed_count"] > 0 or parse_success_pct < 85 else "operational"
+    for sys_name, total, last_ts, hosts in base_rows:
+        name = sys_name or "unknown-collector"
+        pc = parse_counts[sys_name]
+        total = int(total)
+        parse_success_pct = round((pc["parsed"] / max(total, 1)) * 100, 1)
+        status = "degraded" if pc["failed"] > 0 or parse_success_pct < 85 else "operational"
         collectors.append(
             {
-                "collector": g["collector"],
+                "collector": name,
                 "status": status,
-                "total_events": g["total_events"],
-                "parsed_count": g["parsed_count"],
-                "partial_count": g["partial_count"],
-                "failed_count": g["failed_count"],
+                "total_events": total,
+                "parsed_count": pc["parsed"],
+                "partial_count": pc["partial"],
+                "failed_count": pc["failed"],
                 "parse_success_pct": parse_success_pct,
-                "origins": dict(g["origins"]),
-                "hosts_monitored": len(g["unique_hosts"]),
-                "last_event_at": g["last_event_at"],
+                "origins": origins.get(sys_name, {}),
+                "hosts_monitored": int(hosts or 0),
+                "last_event_at": last_ts.isoformat() if last_ts else "",
             }
         )
 
     collectors.sort(key=lambda c: c["total_events"], reverse=True)
     return collectors
-

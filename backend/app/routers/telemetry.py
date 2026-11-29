@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, rate_limit, record_audit, require_analyst
@@ -41,21 +41,30 @@ def dashboard_overview(
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(hours=hours)
 
-    total_events = db.query(SecurityEvent).count()
-    critical_events = db.query(SecurityEvent).filter(SecurityEvent.severity == "critical").count()
-    critical_high_count = (
-        db.query(SecurityEvent)
-        .filter(SecurityEvent.severity.in_(["critical", "high"]))
-        .count()
-    )
+    event_counts = db.query(
+        func.count(SecurityEvent.id),
+        func.sum(case((SecurityEvent.severity == "critical", 1), else_=0)),
+        func.sum(case((SecurityEvent.severity.in_(["critical", "high"]), 1), else_=0)),
+        func.sum(case((SecurityEvent.event_type == "failed_login", 1), else_=0)),
+        func.sum(
+            case(
+                (
+                    (SecurityEvent.response_status == "verified_blocked")
+                    | (SecurityEvent.status == "blocked"),
+                    1,
+                ),
+                else_=0,
+            )
+        ),
+    ).one()
+    total_events = int(event_counts[0] or 0)
+    critical_events = int(event_counts[1] or 0)
+    critical_high_count = int(event_counts[2] or 0)
+    failed_logins_count = int(event_counts[3] or 0)
+    blocked_events_count = int(event_counts[4] or 0)
     suspicious_ips_count = (
         db.query(IPIntelligence)
         .filter(IPIntelligence.is_malicious.is_(True))
-        .count()
-    )
-    failed_logins_count = (
-        db.query(SecurityEvent)
-        .filter(SecurityEvent.event_type == "failed_login")
         .count()
     )
     open_alerts_count = db.query(Alert).filter(Alert.status == "open").count()
@@ -64,21 +73,13 @@ def dashboard_overview(
         .filter(Incident.status.in_(["open", "investigating"]))
         .count()
     )
-    blocked_events_count = (
-        db.query(SecurityEvent)
-        .filter(
-            (SecurityEvent.response_status == "verified_blocked")
-            | (SecurityEvent.status == "blocked")
-        )
-        .count()
-    )
 
     avg_risk_row = db.query(func.avg(SecurityEvent.risk_score)).scalar()
     avg_risk = float(avg_risk_row or 35.0)
     posture_score = max(18, min(98, int(100 - (avg_risk * 0.42) - (open_alerts_count * 1.2))))
 
     window_events = (
-        db.query(SecurityEvent)
+        db.query(SecurityEvent.timestamp, SecurityEvent.severity)
         .filter(SecurityEvent.timestamp >= cutoff)
         .order_by(SecurityEvent.timestamp.asc())
         .all()
@@ -614,6 +615,33 @@ def list_ip_intel(
     return q.order_by(IPIntelligence.reputation_score.desc()).all()
 
 
+_REDIS_STATUS_TTL_SECONDS = 15.0
+_redis_status_cache: tuple[float, str] = (0.0, "not_configured")
+
+
+def _cached_redis_status() -> str:
+    """Probe Redis at most once per TTL; a blocking connect on every health request cost ~1s when Redis is down.
+
+    Status can therefore be up to _REDIS_STATUS_TTL_SECONDS stale.
+    """
+    global _redis_status_cache
+    checked_at, status = _redis_status_cache
+    now = time.monotonic()
+    if checked_at and now - checked_at < _REDIS_STATUS_TTL_SECONDS:
+        return status
+
+    status = "not_configured"
+    if settings.REDIS_URL:
+        try:
+            import redis
+            client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=0.5)
+            status = "connected" if client.ping() else "unreachable"
+        except Exception:
+            status = "unreachable"
+    _redis_status_cache = (now, status)
+    return status
+
+
 @router.get("/api/system/health")
 def system_health_metrics(
     user: User = Depends(get_current_user),
@@ -634,14 +662,7 @@ def system_health_metrics(
     rules_enabled = db.query(DetectionRule).filter(DetectionRule.is_enabled.is_(True)).count()
     policies = db.query(DataRetentionPolicy).order_by(DataRetentionPolicy.resource_type.asc()).all()
 
-    redis_status = "not_configured"
-    if settings.REDIS_URL:
-        try:
-            import redis
-            client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=0.5)
-            redis_status = "connected" if client.ping() else "unreachable"
-        except Exception:
-            redis_status = "unreachable"
+    redis_status = _cached_redis_status()
 
     return {
         "status": "operational",
