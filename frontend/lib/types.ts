@@ -14,10 +14,16 @@ export interface User {
 
 export interface SecurityEvent {
   id: number;
+  event_uid?: string;
+  idempotency_key?: string | null;
   timestamp: string;
   source_ip: string;
   destination_ip?: string;
+  hostname?: string;
   source_system?: string;
+  data_origin?: "live" | "imported" | "historical" | "synthetic" | string;
+  parse_status?: "parsed" | "partial" | "failed" | string;
+  parse_error?: string;
   country: string;
   country_code: string;
   city: string;
@@ -29,9 +35,24 @@ export interface SecurityEvent {
   severity: Severity;
   risk_score: number;
   status: string;
+  detection_status?: string;
+  response_status?: string;
   rule_triggered: string;
   description: string;
+  detection_evidence?: {
+    score_breakdown?: Record<string, number>;
+    observed_signals?: Record<string, unknown>;
+    matched_rules?: Array<{ code: string; version: number; severity: string }>;
+  } | null;
   raw_payload?: Record<string, unknown> | null;
+}
+
+export interface PaginatedEventsResponse {
+  items: SecurityEvent[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
 }
 
 export interface DetectionRule {
@@ -45,6 +66,9 @@ export interface DetectionRule {
   window_minutes: number;
   severity: Severity;
   is_enabled: boolean;
+  version?: number;
+  hit_count?: number;
+  false_positive_count?: number;
   created_at: string;
 }
 
@@ -78,6 +102,10 @@ export interface AlertItem {
   event_id?: number | null;
   risk_score: number;
   rule_name: string;
+  dedup_key?: string | null;
+  occurrence_count?: number;
+  last_seen_at?: string | null;
+  false_positive?: boolean;
   assigned_to?: string | null;
   acknowledged_by?: string | null;
   created_at: string;
@@ -165,6 +193,11 @@ export interface DashboardOverview {
     active_incidents: number;
     blocked_events: number;
     posture_score: number;
+    suspicious_activity?: number;
+    monitored_assets?: number;
+    active_collectors?: number;
+    ai_investigations?: number;
+    ai_pending_review?: number;
   };
   timeline: Array<{
     time: string;
@@ -176,6 +209,7 @@ export interface DashboardOverview {
   }>;
   severity_breakdown: Array<{ severity: string; count: number }>;
   attack_vectors: Array<{ type: string; raw_type: string; count: number }>;
+  incident_status_breakdown?: Array<{ status: string; count: number }>;
   detection_summary: Array<{
     code: string;
     name: string;
@@ -194,5 +228,6 @@ export interface DashboardOverview {
   }>;
   recent_incidents: Incident[];
   recent_events: SecurityEvent[];
+  recent_agent_runs?: AgentRun[];
   top_malicious_ips: IPIntelligence[];
 }

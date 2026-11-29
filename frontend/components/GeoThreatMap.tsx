@@ -42,26 +42,26 @@ export const GeoThreatMap: React.FC<{ threats: GeoThreat[]; compact?: boolean }>
     filterMode === "crit_high" ? threats.filter((t) => t.critical > 0) : threats;
 
   return (
-    <div className="soc-card p-5 flex flex-col gap-3">
+    <div className="ts-card p-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Globe2 className="h-4 w-4 text-blue-400" />
-          <h3 className="text-sm font-semibold text-white">
+        <div className="flex flex-wrap items-center gap-2">
+          <Globe2 className="h-4 w-4 text-[#00D9FF]" />
+          <h3 className="font-display text-sm font-semibold text-[var(--text-primary)]">
             Geographic Threat Origins
           </h3>
-          <span className="text-[11px] font-mono text-slate-500">
-            ({visibleThreats.length} regions)
+          <span className="text-[11px] font-mono text-[var(--text-muted)]">
+            ({visibleThreats.length} regions • approximate IP geolocation)
           </span>
         </div>
 
-        <div className="flex rounded-lg border border-[#1e293b] bg-[#0b101b] p-0.5 text-[11px]">
+        <div className="flex rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => setFilterMode("all")}
             className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
               filterMode === "all"
-                ? "bg-blue-600 text-white font-medium"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#3B82F6] text-white font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             All Sources
@@ -71,8 +71,8 @@ export const GeoThreatMap: React.FC<{ threats: GeoThreat[]; compact?: boolean }>
             onClick={() => setFilterMode("crit_high")}
             className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
               filterMode === "crit_high"
-                ? "bg-red-600 text-white font-medium"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-[#EF4444] text-white font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             }`}
           >
             Critical / High
@@ -223,6 +223,9 @@ export const GeoThreatMap: React.FC<{ threats: GeoThreat[]; compact?: boolean }>
           })}
         </div>
       </div>
+      <p className="text-[10px] text-[var(--text-muted)]">
+        Note: Geographic coordinates reflect approximate IP network registration / GeoIP lookups and do not establish physical attribution.
+      </p>
     </div>
   );
 };

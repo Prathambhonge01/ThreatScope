@@ -673,5 +673,14 @@
     "longitude": 127.1311,
     "isp": "Korea Telecom",
     "asn": "AS4766"
+  },
+  "177.79.82.136": {
+    "country": "Brazil",
+    "country_code": "BR",
+    "city": "Campinas",
+    "latitude": -22.8951,
+    "longitude": -47.0439,
+    "isp": "Vivo",
+    "asn": "AS26599"
   }
 }

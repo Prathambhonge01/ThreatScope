@@ -19,8 +19,8 @@ from .logging_config import get_logger
 logger = get_logger("threatscope.ingestion")
 
 
-def build_alert_dedup_key(source_ip: str, rule_name: str, severity: str) -> str:
-    raw = f"{source_ip}|{rule_name.split('(')[0].strip().lower()}|{severity.lower()}"
+def build_alert_dedup_key(source_ip: str, rule_name: str) -> str:
+    raw = f"{source_ip}|{rule_name.split('(')[0].strip().lower()}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
 
 
@@ -142,7 +142,7 @@ async def analyze_and_ingest_event(
         created_incident: Optional[Incident] = None
 
         if risk_score >= 68:
-            dedup_key = build_alert_dedup_key(source_ip, rules_fired[0], severity)
+            dedup_key = build_alert_dedup_key(source_ip, rules_fired[0])
             window_cutoff = now - timedelta(minutes=30)
             existing_open_alert = (
                 db.query(Alert)
@@ -156,7 +156,10 @@ async def analyze_and_ingest_event(
             if existing_open_alert:
                 existing_open_alert.occurrence_count = int(existing_open_alert.occurrence_count or 1) + 1
                 existing_open_alert.last_seen_at = now
-                existing_open_alert.risk_score = max(existing_open_alert.risk_score, risk_score)
+                if risk_score > existing_open_alert.risk_score:
+                    existing_open_alert.risk_score = risk_score
+                    existing_open_alert.severity = severity
+                    existing_open_alert.title = f"{severity.upper()}: {event_type.replace('_', ' ').title()} from {source_ip}"
                 existing_open_alert.event_id = event.id
                 created_alert = existing_open_alert
             else:

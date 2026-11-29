@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -26,11 +26,13 @@ import {
   X,
   Sun,
   Moon,
+  Radio,
+  Search,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
-import { cn } from "@/lib/utils";
-import { DashboardOverview, UserRole } from "@/lib/types";
+import { cn, formatRelativeTime, severityBadgeClass } from "@/lib/utils";
+import { AlertItem, DashboardOverview, Incident, IPIntelligence, SecurityEvent, UserRole } from "@/lib/types";
 import { RoleBadge } from "@/components/Motion";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -39,6 +41,7 @@ import { useToast } from "@/components/ToastProvider";
 
 const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, group: "OVERVIEW" },
+  { href: "/live", label: "Live Monitoring", icon: Radio, group: "OVERVIEW" },
   { href: "/system-health", label: "System Health", icon: HeartPulse, group: "OVERVIEW" },
   { href: "/events", label: "Event Explorer", icon: Activity, group: "SECURITY OPERATIONS" },
   { href: "/alerts", label: "Alerts", icon: Bell, group: "SECURITY OPERATIONS" },
@@ -58,6 +61,13 @@ const GROUPS = [
   "ADMINISTRATION",
 ];
 
+interface SearchResults {
+  events: SecurityEvent[];
+  alerts: AlertItem[];
+  incidents: Incident[];
+  ips: IPIntelligence[];
+}
+
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
@@ -69,6 +79,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [openAlertsCount, setOpenAlertsCount] = useState<number>(0);
+  const [recentAlerts, setRecentAlerts] = useState<AlertItem[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!loading && !user && pathname !== "/login") {
@@ -76,13 +93,56 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     }
   }, [loading, user, pathname, router]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!user || !searchQuery.trim()) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<SearchResults>(
+          `/api/search?q=${encodeURIComponent(searchQuery.trim())}`
+        );
+        if (!cancelled) {
+          setSearchResults(res);
+          setSearchOpen(true);
+        }
+      } catch {
+        // ignore transient search errors
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, user]);
+
   const fetchBadgeMetrics = useCallback(async () => {
     if (!user || pathname === "/login") return;
     try {
-      const ov = await apiFetch<DashboardOverview>("/api/dashboard/overview?hours=24");
+      const [ov, al] = await Promise.all([
+        apiFetch<DashboardOverview>("/api/dashboard/overview?hours=24"),
+        apiFetch<AlertItem[]>("/api/alerts?status=open&limit=6"),
+      ]);
       setOpenAlertsCount(ov.kpis.open_alerts);
+      setRecentAlerts(al);
     } catch {
-      // ignore transient network errors in header counter
+      // ignore transient errors in header badge polling
     }
   }, [user, pathname]);
 
@@ -167,7 +227,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const renderSidebarBody = (isMobile = false) => (
     <div className="flex flex-col justify-between h-full">
       <div className="overflow-y-auto">
-        {/* Brand Header */}
         <div className="h-16 px-4 border-b border-[var(--border-default)] flex items-center justify-between gap-2">
           <Link href="/" onClick={() => setMobileOpen(false)}>
             <BrandLogo compact={collapsed && !isMobile} />
@@ -197,7 +256,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           )}
         </div>
 
-        {/* Navigation Groups */}
         <nav className="p-2.5 space-y-4">
           {GROUPS.map((group) => {
             const items = NAV_ITEMS.filter((i) => i.group === group);
@@ -287,7 +345,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </nav>
       </div>
 
-      {/* Bottom Status & User Role Card */}
       <div className="p-2.5 border-t border-[var(--border-default)] space-y-2">
         {(!collapsed || isMobile) && (
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 flex items-center justify-between">
@@ -369,7 +426,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   return (
     <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)] ts-command-bg">
-      {/* Desktop Sidebar */}
       <aside
         className={cn(
           "hidden lg:flex shrink-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-default)] flex-col sticky top-0 h-screen transition-all duration-200",
@@ -379,7 +435,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         {renderSidebarBody(false)}
       </aside>
 
-      {/* Mobile Drawer Sidebar */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
@@ -404,9 +459,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         )}
       </AnimatePresence>
 
-      {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+        <header className="h-14 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] min-w-0">
             <button
               type="button"
@@ -417,11 +471,119 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Menu className="h-4 w-4" />
             </button>
             <ShieldCheck className="h-4 w-4 text-[#10B981] shrink-0" />
-            <span className="hidden sm:inline">ThreatScope 2.0</span>
-            <span className="hidden sm:inline text-[var(--text-muted)]">/</span>
+            <span className="hidden md:inline">ThreatScope 2.0</span>
+            <span className="hidden md:inline text-[var(--text-muted)]">/</span>
             <span className="font-display font-semibold text-[var(--text-primary)] truncate">
               {currentLabel}
             </span>
+          </div>
+
+          {/* Global Search */}
+          <div className="relative flex-1 max-w-md hidden sm:block">
+            <Search className="h-3.5 w-3.5 text-[var(--text-muted)] absolute left-3 top-2.5" />
+            <input
+              ref={searchRef}
+              value={searchQuery}
+              onFocus={() => {
+                if (searchResults && searchQuery.trim()) setSearchOpen(true);
+              }}
+              onChange={(e) => {
+                const v = e.target.value;
+                setSearchQuery(v);
+                if (!v.trim()) {
+                  setSearchOpen(false);
+                  setSearchResults(null);
+                }
+              }}
+              placeholder="Search IPs, events, incidents, alerts... (Ctrl+K)"
+              className="ts-input w-full rounded-xl pl-8 pr-3 py-1.5 text-xs"
+            />
+            {searchOpen && searchResults && searchQuery.trim() && (
+              <div className="absolute left-0 right-0 mt-2 ts-card p-3 shadow-2xl z-40 max-h-96 overflow-y-auto space-y-3 animate-fade-up">
+                <div className="flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)] uppercase">
+                  <span>Global Search Results</span>
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(false)}
+                    className="hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {searchResults.ips.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono text-[#00D9FF]">IP INDICATORS</div>
+                    {searchResults.ips.map((ip) => (
+                      <Link
+                        key={ip.id}
+                        href={`/intel?ip=${encodeURIComponent(ip.ip_address)}`}
+                        onClick={() => setSearchOpen(false)}
+                        className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs hover:bg-[var(--bg-elevated)]"
+                      >
+                        <span className="font-mono text-[#00D9FF]">{ip.ip_address}</span>
+                        <span className="text-[11px] text-[var(--text-secondary)]">
+                          {ip.threat_category} ({ip.reputation_score}/100)
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.incidents.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono text-[#EF4444]">INCIDENTS</div>
+                    {searchResults.incidents.map((inc) => (
+                      <Link
+                        key={inc.id}
+                        href={`/incidents/${inc.id}`}
+                        onClick={() => setSearchOpen(false)}
+                        className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs hover:bg-[var(--bg-elevated)]"
+                      >
+                        <span className="truncate text-[var(--text-primary)]">
+                          <span className="font-mono text-[#00D9FF] mr-1.5">{inc.incident_code}</span>
+                          {inc.title}
+                        </span>
+                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${severityBadgeClass(inc.severity)}`}>
+                          {inc.severity}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.events.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-[10px] font-mono text-[#3B82F6]">RECENT EVENTS</div>
+                    {searchResults.events.map((ev) => (
+                      <Link
+                        key={ev.id}
+                        href="/live"
+                        onClick={() => setSearchOpen(false)}
+                        className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs hover:bg-[var(--bg-elevated)]"
+                      >
+                        <span className="truncate text-[var(--text-secondary)]">
+                          <span className="font-mono text-[#00D9FF] mr-1.5">{ev.source_ip}</span>
+                          {ev.event_type} ({ev.endpoint})
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                          {formatRelativeTime(ev.timestamp)}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.ips.length === 0 &&
+                  searchResults.incidents.length === 0 &&
+                  searchResults.events.length === 0 &&
+                  searchResults.alerts.length === 0 && (
+                    <div className="text-xs text-[var(--text-muted)] py-3 text-center">
+                      No telemetry matching &ldquo;{searchQuery}&rdquo;.
+                    </div>
+                  )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -434,23 +596,72 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
 
-            <div className="hidden md:flex items-center gap-2 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-default)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]">
+            <div className="hidden xl:flex items-center gap-2 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-default)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]">
               <span>Role:</span>
               <RoleBadge role={user.role} />
             </div>
 
-            <Link
-              href="/alerts"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] hover:border-[var(--border-strong)] px-3 py-1.5 text-xs text-[var(--text-primary)] transition-colors"
-            >
-              <Bell className="h-3.5 w-3.5 text-[#EF4444]" />
-              <span className="hidden sm:inline">Alert Queue</span>
-              {openAlertsCount > 0 && (
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-red-400 border border-[#EF4444]/35">
-                  {openAlertsCount}
-                </span>
+            {/* Notification Center Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((o) => !o)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] hover:border-[var(--border-strong)] px-3 py-1.5 text-xs text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <Bell className="h-3.5 w-3.5 text-[#EF4444]" />
+                <span className="hidden sm:inline">Alerts</span>
+                {openAlertsCount > 0 && (
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-red-400 border border-[#EF4444]/35">
+                    {openAlertsCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 ts-card p-3.5 shadow-2xl z-40 space-y-2.5 animate-fade-up">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase text-[var(--text-muted)]">
+                      Active Alert Notifications
+                    </span>
+                    <Link
+                      href="/alerts"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-[11px] text-[#00D9FF] hover:underline"
+                    >
+                      Open Queue →
+                    </Link>
+                  </div>
+                  {recentAlerts.length === 0 ? (
+                    <div className="text-xs text-[var(--text-muted)] py-4 text-center">
+                      No open alerts awaiting triage.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                      {recentAlerts.map((al) => (
+                        <Link
+                          key={al.id}
+                          href="/alerts"
+                          onClick={() => setNotifOpen(false)}
+                          className="block ts-inset rounded-xl p-2.5 hover:border-[#3B82F6]/40 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded border ${severityBadgeClass(al.severity)}`}>
+                              {al.severity}
+                            </span>
+                            <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                              {formatRelativeTime(al.created_at)}
+                            </span>
+                          </div>
+                          <div className="text-xs font-medium text-[var(--text-primary)] mt-1 truncate">
+                            {al.title}
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
-            </Link>
+            </div>
           </div>
         </header>
 

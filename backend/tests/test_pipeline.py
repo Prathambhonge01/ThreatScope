@@ -34,14 +34,15 @@ def test_idempotency_alert_dedup_evidence_and_false_positive_feedback():
         headers = _login(client, "analyst@threatscope.io", "SocAnalyst!2026")
         admin_headers = _login(client, "admin@threatscope.io", "ThreatAdmin!2026")
 
-        # Unique idempotency key per run guarantees exactly-once ingestion
+        # Unique idempotency key & IP per run guarantees clean repeatable verification
         run_tag = uuid.uuid4().hex[:8]
+        test_ip = f"203.0.113.{(int(run_tag[:2], 16) % 200) + 10}"
         idem = f"idem-test-{run_tag}-001"
         idem2 = f"idem-test-{run_tag}-002"
         first = client.post(
             "/api/events/ingest",
             json={
-                "source_ip": "203.0.113.77",
+                "source_ip": test_ip,
                 "event_type": "privilege_escalation",
                 "username": "root",
                 "hostname": "app-prod-02",
@@ -69,7 +70,7 @@ def test_idempotency_alert_dedup_evidence_and_false_positive_feedback():
         replay = client.post(
             "/api/events/ingest",
             json={
-                "source_ip": "203.0.113.77",
+                "source_ip": test_ip,
                 "event_type": "privilege_escalation",
                 "username": "root",
                 "idempotency_key": idem,
@@ -84,7 +85,7 @@ def test_idempotency_alert_dedup_evidence_and_false_positive_feedback():
         second = client.post(
             "/api/events/ingest",
             json={
-                "source_ip": "203.0.113.77",
+                "source_ip": test_ip,
                 "event_type": "privilege_escalation",
                 "username": "root",
                 "idempotency_key": idem2,
@@ -128,4 +129,20 @@ def test_idempotency_alert_dedup_evidence_and_false_positive_feedback():
         apply_res = client.post("/api/admin/retention/apply", headers=admin_headers)
         assert apply_res.status_code == 200
         assert apply_res.json()["status"] == "applied"
+
+        # Phase 4 endpoints: paginated live events, global search, and extended dashboard KPIs
+        paginated = client.get("/api/events/paginated?page=1&page_size=10", headers=headers)
+        assert paginated.status_code == 200
+        pdata = paginated.json()
+        assert len(pdata["items"]) <= 10
+        assert pdata["total"] >= 50
+
+        search_res = client.get(f"/api/search?q={test_ip}", headers=headers)
+        assert search_res.status_code == 200
+        assert len(search_res.json()["events"]) >= 1
+
+        ov = client.get("/api/dashboard/overview?hours=24", headers=headers).json()
+        assert "monitored_assets" in ov["kpis"]
+        assert "active_collectors" in ov["kpis"]
+        assert "ai_investigations" in ov["kpis"]
 

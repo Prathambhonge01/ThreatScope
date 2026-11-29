@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 from ..auth import get_current_user, rate_limit, record_audit, require_analyst
 from ..config import get_settings
 from ..database import get_db
-from ..models import Alert, DataRetentionPolicy, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
+from ..models import Alert, AgentRun, DataRetentionPolicy, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
 from ..schemas import (
+    AgentRunOut,
     AlertOut,
     EventIngestRequest,
     IPIntelligenceOut,
@@ -149,6 +150,7 @@ def dashboard_overview(
     geo_threats = sorted(geo_map.values(), key=lambda x: x["count"], reverse=True)
     recent_incidents = db.query(Incident).order_by(Incident.updated_at.desc()).limit(5).all()
     recent_events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).limit(12).all()
+    recent_agent_runs = db.query(AgentRun).order_by(AgentRun.created_at.desc()).limit(5).all()
     top_malicious_ips = (
         db.query(IPIntelligence)
         .filter(IPIntelligence.is_malicious.is_(True))
@@ -156,6 +158,40 @@ def dashboard_overview(
         .limit(6)
         .all()
     )
+
+    distinct_hosts = {
+        row[0]
+        for row in db.query(SecurityEvent.hostname).distinct().all()
+        if row[0]
+    }
+    distinct_systems = {
+        row[0]
+        for row in db.query(SecurityEvent.source_system).distinct().all()
+        if row[0]
+    }
+    distinct_dests = {
+        row[0]
+        for row in db.query(SecurityEvent.destination_ip).distinct().all()
+        if row[0]
+    }
+    monitored_assets_count = len(distinct_hosts | distinct_systems | distinct_dests)
+    active_collectors_count = len(distinct_systems)
+    ai_total_runs = db.query(AgentRun).count()
+    ai_pending_runs = db.query(AgentRun).filter(AgentRun.status == "needs_review").count()
+    suspicious_activity_count = (
+        db.query(SecurityEvent)
+        .filter(SecurityEvent.detection_status.in_(["suspicious", "detected"]))
+        .count()
+    )
+
+    inc_status_rows = (
+        db.query(Incident.status, func.count(Incident.id))
+        .group_by(Incident.status)
+        .all()
+    )
+    incident_status_breakdown = [
+        {"status": st, "count": cnt} for st, cnt in inc_status_rows
+    ]
 
     last_event_ts = recent_events[0].timestamp.isoformat() if recent_events else None
 
@@ -177,16 +213,66 @@ def dashboard_overview(
             "active_incidents": active_incidents_count,
             "blocked_events": blocked_events_count,
             "posture_score": posture_score,
+            "suspicious_activity": suspicious_activity_count,
+            "monitored_assets": monitored_assets_count,
+            "active_collectors": active_collectors_count,
+            "ai_investigations": ai_total_runs,
+            "ai_pending_review": ai_pending_runs,
         },
         "timeline": timeline,
         "severity_breakdown": severity_breakdown,
         "attack_vectors": attack_vectors,
+        "incident_status_breakdown": incident_status_breakdown,
         "detection_summary": detection_summary,
         "geo_threats": geo_threats,
         "recent_incidents": [IncidentOut.model_validate(i).model_dump() for i in recent_incidents],
         "recent_events": [SecurityEventOut.model_validate(e).model_dump() for e in recent_events],
+        "recent_agent_runs": [AgentRunOut.model_validate(r).model_dump() for r in recent_agent_runs],
         "top_malicious_ips": [IPIntelligenceOut.model_validate(ip).model_dump() for ip in top_malicious_ips],
     }
+
+
+def _apply_event_filters(
+    q,
+    severity: Optional[str] = None,
+    event_type: Optional[str] = None,
+    source_system: Optional[str] = None,
+    source_ip: Optional[str] = None,
+    destination_ip: Optional[str] = None,
+    hostname: Optional[str] = None,
+    username: Optional[str] = None,
+    data_origin: Optional[str] = None,
+    search: Optional[str] = None,
+):
+    if severity and severity != "all":
+        q = q.filter(SecurityEvent.severity == severity)
+    if event_type and event_type != "all":
+        q = q.filter(SecurityEvent.event_type == event_type)
+    if source_system and source_system != "all":
+        q = q.filter(SecurityEvent.source_system == source_system)
+    if data_origin and data_origin != "all":
+        q = q.filter(SecurityEvent.data_origin == data_origin)
+    if source_ip:
+        q = q.filter(SecurityEvent.source_ip.contains(source_ip.strip()))
+    if destination_ip:
+        q = q.filter(SecurityEvent.destination_ip.contains(destination_ip.strip()))
+    if hostname:
+        q = q.filter(SecurityEvent.hostname.ilike(f"%{hostname.strip()}%"))
+    if username:
+        q = q.filter(SecurityEvent.username.ilike(f"%{username.strip()}%"))
+    if search:
+        term = f"%{search.strip()}%"
+        q = q.filter(
+            SecurityEvent.source_ip.ilike(term)
+            | SecurityEvent.destination_ip.ilike(term)
+            | SecurityEvent.hostname.ilike(term)
+            | SecurityEvent.username.ilike(term)
+            | SecurityEvent.endpoint.ilike(term)
+            | SecurityEvent.rule_triggered.ilike(term)
+            | SecurityEvent.country.ilike(term)
+            | SecurityEvent.source_system.ilike(term)
+        )
+    return q
 
 
 @router.get("/api/events", response_model=list[SecurityEventOut])
@@ -195,31 +281,122 @@ def list_events(
     event_type: Optional[str] = None,
     source_system: Optional[str] = None,
     source_ip: Optional[str] = None,
+    destination_ip: Optional[str] = None,
+    hostname: Optional[str] = None,
+    username: Optional[str] = None,
+    data_origin: Optional[str] = None,
     search: Optional[str] = None,
     limit: int = Query(default=100, ge=1, le=500),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    q = db.query(SecurityEvent)
-    if severity and severity != "all":
-        q = q.filter(SecurityEvent.severity == severity)
-    if event_type and event_type != "all":
-        q = q.filter(SecurityEvent.event_type == event_type)
-    if source_system and source_system != "all":
-        q = q.filter(SecurityEvent.source_system == source_system)
-    if source_ip:
-        q = q.filter(SecurityEvent.source_ip.contains(source_ip))
-    if search:
-        term = f"%{search}%"
-        q = q.filter(
+    q = _apply_event_filters(
+        db.query(SecurityEvent),
+        severity=severity,
+        event_type=event_type,
+        source_system=source_system,
+        source_ip=source_ip,
+        destination_ip=destination_ip,
+        hostname=hostname,
+        username=username,
+        data_origin=data_origin,
+        search=search,
+    )
+    return q.order_by(SecurityEvent.timestamp.desc()).limit(limit).all()
+
+
+@router.get("/api/events/paginated")
+def list_events_paginated(
+    severity: Optional[str] = None,
+    event_type: Optional[str] = None,
+    source_system: Optional[str] = None,
+    source_ip: Optional[str] = None,
+    destination_ip: Optional[str] = None,
+    hostname: Optional[str] = None,
+    username: Optional[str] = None,
+    data_origin: Optional[str] = None,
+    search: Optional[str] = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=5, le=100),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = _apply_event_filters(
+        db.query(SecurityEvent),
+        severity=severity,
+        event_type=event_type,
+        source_system=source_system,
+        source_ip=source_ip,
+        destination_ip=destination_ip,
+        hostname=hostname,
+        username=username,
+        data_origin=data_origin,
+        search=search,
+    )
+    total = q.count()
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    offset = (page - 1) * page_size
+    rows = q.order_by(SecurityEvent.timestamp.desc()).offset(offset).limit(page_size).all()
+    return {
+        "items": [SecurityEventOut.model_validate(e).model_dump() for e in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
+
+
+@router.get("/api/search")
+def global_soc_search(
+    q: str = Query(min_length=1, max_length=128),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Searches across normalized events, alerts, incidents, and IP intelligence."""
+    term = f"%{q.strip()}%"
+    events = (
+        db.query(SecurityEvent)
+        .filter(
             SecurityEvent.source_ip.ilike(term)
             | SecurityEvent.username.ilike(term)
             | SecurityEvent.endpoint.ilike(term)
             | SecurityEvent.rule_triggered.ilike(term)
-            | SecurityEvent.country.ilike(term)
-            | SecurityEvent.source_system.ilike(term)
         )
-    return q.order_by(SecurityEvent.timestamp.desc()).limit(limit).all()
+        .order_by(SecurityEvent.timestamp.desc())
+        .limit(5)
+        .all()
+    )
+    alerts = (
+        db.query(Alert)
+        .filter(Alert.title.ilike(term) | Alert.source_ip.ilike(term))
+        .order_by(Alert.created_at.desc())
+        .limit(4)
+        .all()
+    )
+    incidents = (
+        db.query(Incident)
+        .filter(
+            Incident.title.ilike(term)
+            | Incident.incident_code.ilike(term)
+            | Incident.source_ip.ilike(term)
+        )
+        .order_by(Incident.updated_at.desc())
+        .limit(4)
+        .all()
+    )
+    ips = (
+        db.query(IPIntelligence)
+        .filter(IPIntelligence.ip_address.ilike(term) | IPIntelligence.country.ilike(term))
+        .order_by(IPIntelligence.reputation_score.desc())
+        .limit(4)
+        .all()
+    )
+    return {
+        "events": [SecurityEventOut.model_validate(e).model_dump() for e in events],
+        "alerts": [AlertOut.model_validate(a).model_dump() for a in alerts],
+        "incidents": [IncidentOut.model_validate(i).model_dump() for i in incidents],
+        "ips": [IPIntelligenceOut.model_validate(ip).model_dump() for ip in ips],
+    }
 
 
 @router.post(
