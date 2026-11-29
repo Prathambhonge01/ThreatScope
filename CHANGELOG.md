@@ -2,7 +2,16 @@
 
 All notable changes to ThreatScope are documented in this file.
 
-## [3.0.0-alpha.1] — In Progress (Phase 1: Security Hardening & Foundation)
+## [3.0.0-alpha.2] — 2026-11-29 (Phase 2: Machine Learning Correctness)
+### Machine Learning & Data Engineering
+- Added `DatasetVersion` model and `analyze_and_register_dataset()` (`backend/app/ml/datasets.py`) with schema versioning (`3.0.0`), duplicate detection & removal, missing/finite checks, explicit verified vs. weak label accounting, and training readiness status (`POST /api/ml/datasets/check`, `GET /api/ml/datasets`).
+- Added chronological 3-way splitting (`chronological_three_way_split`) so model selection uses only the validation partition while keeping the final test partition untouched.
+- Extended `evaluate_supervised_model()` with `false_negative_rate`, `dataset_size`, `evaluation_date`, and `model_version`.
+- Added SHA-256 artifact digest generation (`save_model_bundle`) and pre-load integrity verification (`load_model_bundle`) rejecting tampered `.joblib` bundles.
+- Added `MLTrainingJob` background job queue (`POST /api/ml/train-async`, `GET /api/ml/jobs`, `GET /api/ml/jobs/{job_uid}`, `POST /api/ml/jobs/{job_uid}/cancel`).
+- Updated `/ml-analytics` UI to surface Dataset Quality, Background Training Job progress, 3-way split counts, FNR, and SHA-256 artifact fingerprints.
+
+## [3.0.0-alpha.1] — 2026-11-29 (Phase 1: Security Hardening & Foundation)
 ### Security
 - Added strict production configuration validation (`validate_production_configuration`) rejecting default `JWT_SECRET`, wildcard CORS origins, and enabled demo auth in strict `production`/`prod` mode.
 - Added database-backed `UserSession` tracking with JWT `jti` claims, server-side logout (`/api/auth/logout`, `/api/auth/logout-all`), active session listing (`/api/auth/sessions`), and individual session revocation (`/api/auth/sessions/{jti}/revoke`).

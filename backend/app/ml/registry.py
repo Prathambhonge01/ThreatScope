@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
@@ -22,17 +23,31 @@ def get_artifact_dir() -> Path:
     return path
 
 
-def save_model_bundle(version_tag: str, bundle: dict[str, Any]) -> str:
+def compute_file_sha256(file_path: Path) -> str:
+    h = hashlib.sha256()
+    with open(file_path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def save_model_bundle(version_tag: str, bundle: dict[str, Any]) -> tuple[str, str]:
     artifact_dir = get_artifact_dir()
     target = artifact_dir / f"{version_tag}.joblib"
     joblib.dump(bundle, target)
-    return str(target)
+    return str(target), compute_file_sha256(target)
 
 
-def load_model_bundle(artifact_path: str) -> dict[str, Any]:
+def load_model_bundle(artifact_path: str, expected_sha256: str = "") -> dict[str, Any]:
     path = Path(artifact_path)
     if not path.exists():
         raise FileNotFoundError(f"ML model artifact not found at '{artifact_path}'. Retrain models to regenerate.")
+    if expected_sha256:
+        actual = compute_file_sha256(path)
+        if actual != expected_sha256:
+            raise RuntimeError(
+                f"ML artifact integrity verification failed for '{path.name}' (SHA-256 mismatch)."
+            )
     return joblib.load(path)
 
 
@@ -71,7 +86,10 @@ def activate_model_version(db: Session, version_id: int) -> MLModelVersion:
     siblings = db.query(MLModelVersion).filter(MLModelVersion.task_type == "supervised_binary").all()
     for row in siblings:
         row.is_active = row.id == target.id
+        if row.id == target.id:
+            row.status = "active"
+        elif row.status == "active":
+            row.status = "ready"
     db.commit()
     db.refresh(target)
     return target
-

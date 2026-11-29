@@ -41,6 +41,7 @@ export default function MLAnalyticsPage() {
   const [statusData, setStatusData] = useState<MLStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [training, setTraining] = useState(false);
+  const [checkingDataset, setCheckingDataset] = useState(false);
   const [activatingId, setActivatingId] = useState<number | null>(null);
   const [error, setError] = useState("");
 
@@ -63,13 +64,13 @@ export default function MLAnalyticsPage() {
     setTraining(true);
     setError("");
     try {
-      await apiFetch("/api/ml/train", {
+      await apiFetch("/api/ml/train-async", {
         method: "POST",
         body: JSON.stringify({ test_ratio: 0.25, contamination: 0.18 }),
       });
-      showToast("Models Retrained", {
-        message: "New versioned Logistic Regression, Random Forest, and Isolation Forest runs saved.",
-        tone: "success",
+      showToast("Training Job Queued", {
+        message: "Background training job started with dataset deduplication and SHA-256 verification.",
+        tone: "info",
       });
       await fetchStatus();
     } catch (err) {
@@ -78,6 +79,28 @@ export default function MLAnalyticsPage() {
       showToast("Training Failed", { message: msg, tone: "error" });
     } finally {
       setTraining(false);
+    }
+  };
+
+  const handleCheckDataset = async () => {
+    setCheckingDataset(true);
+    try {
+      const ds = await apiFetch<{ version_tag: string; readiness_status: string; row_count: number; duplicate_count: number }>(
+        "/api/ml/datasets/check",
+        { method: "POST" }
+      );
+      showToast("Dataset Snapshot Registered", {
+        message: `${ds.version_tag}: ${ds.row_count} rows (${ds.duplicate_count} dupes removed) — ${ds.readiness_status}`,
+        tone: ds.readiness_status === "ready" ? "success" : "warning",
+      });
+      await fetchStatus();
+    } catch (err) {
+      showToast("Dataset Check Failed", {
+        message: err instanceof Error ? err.message : "Could not check dataset",
+        tone: "error",
+      });
+    } finally {
+      setCheckingDataset(false);
     }
   };
 
@@ -146,10 +169,15 @@ export default function MLAnalyticsPage() {
                 <ArrowLeft className="h-3.5 w-3.5" /> Live Detection
               </Link>
               {canMutate && (
-                <Button variant="ai" size="sm" loading={training} onClick={handleRetrain}>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Train New Version
-                </Button>
+                <>
+                  <Button variant="secondary" size="sm" loading={checkingDataset} onClick={handleCheckDataset}>
+                    Check Dataset
+                  </Button>
+                  <Button variant="ai" size="sm" loading={training} onClick={handleRetrain}>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Queue Async Training
+                  </Button>
+                </>
               )}
             </div>
           }
@@ -190,7 +218,7 @@ export default function MLAnalyticsPage() {
                   {active?.metrics?.recall != null ? `${(active.metrics.recall * 100).toFixed(1)}%` : "N/A"}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400">
-                  Support: {active?.metrics?.test_support?.positive ?? 0} threats
+                  FNR: {active?.metrics?.false_negative_rate ?? "N/A"} · Support: {active?.metrics?.test_support?.positive ?? 0}
                 </div>
               </SocCard>
               <SocCard className="p-4">
@@ -234,7 +262,7 @@ export default function MLAnalyticsPage() {
                   {splitInfo && (
                     <span className="text-[11px] font-mono text-emerald-300">
                       {splitInfo.chronological_no_future_leakage ? "Chronological No-Leak Split" : "Split Logged"} (
-                      {splitInfo.train_count} train / {splitInfo.test_count} test)
+                      {splitInfo.train_count} train / {splitInfo.val_count ?? 0} val / {splitInfo.test_count} test)
                     </span>
                   )}
                 </div>
@@ -431,7 +459,10 @@ export default function MLAnalyticsPage() {
                           <td className="py-2.5 pr-3 font-mono text-slate-300">#{m.id}</td>
                           <td className="py-2.5 pr-3">
                             <div className="font-medium text-slate-100">{m.model_name}</div>
-                            <div className="text-[10px] font-mono text-slate-400">{m.version_tag}</div>
+                            <div className="text-[10px] font-mono text-slate-400">
+                              {m.version_tag}
+                              {m.artifact_sha256 ? ` · sha256:${m.artifact_sha256.slice(0, 8)}` : ""}
+                            </div>
                           </td>
                           <td className="py-2.5 pr-3">
                             {m.scores_calibrated ? (
@@ -470,6 +501,68 @@ export default function MLAnalyticsPage() {
                 </div>
               </SocCard>
             </div>
+            {/* Dataset Quality & Background Training Jobs */}
+            {(statusData.latest_dataset || (statusData.jobs && statusData.jobs.length > 0)) && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                {statusData.latest_dataset && (
+                  <SocCard className="p-5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-100">Dataset Quality &amp; Provenance</span>
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded font-mono text-[10px] uppercase",
+                          statusData.latest_dataset.readiness_status === "ready"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        )}
+                      >
+                        {statusData.latest_dataset.readiness_status}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-purple-300">
+                      {statusData.latest_dataset.version_tag} · schema v{statusData.latest_dataset.schema_version}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                      <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2">
+                        <div className="text-[10px] text-slate-400">Clean Rows</div>
+                        <div className="font-mono font-bold text-slate-100">{statusData.latest_dataset.row_count}</div>
+                      </div>
+                      <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2">
+                        <div className="text-[10px] text-slate-400">Dupes Removed</div>
+                        <div className="font-mono font-bold text-amber-300">{statusData.latest_dataset.duplicate_count}</div>
+                      </div>
+                      <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2">
+                        <div className="text-[10px] text-slate-400">Verified Labels</div>
+                        <div className="font-mono font-bold text-emerald-300">{statusData.latest_dataset.verified_label_count}</div>
+                      </div>
+                      <div className="rounded-lg bg-[#0B1120] border border-slate-800 p-2">
+                        <div className="text-[10px] text-slate-400">Weak Labels</div>
+                        <div className="font-mono font-bold text-cyan-300">{statusData.latest_dataset.weak_label_count}</div>
+                      </div>
+                    </div>
+                  </SocCard>
+                )}
+
+                {statusData.jobs && statusData.jobs.length > 0 && (
+                  <SocCard className="p-5 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-100">Latest Training Job</span>
+                      <span className="font-mono text-[11px] uppercase text-cyan-300">
+                        {statusData.jobs[0].status} ({statusData.jobs[0].progress_pct}%)
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-400">{statusData.jobs[0].job_uid}</div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-[#8B5CF6] to-[#00D9FF] transition-all"
+                        style={{ width: `${statusData.jobs[0].progress_pct}%` }}
+                      />
+                    </div>
+                    <div className="text-[11px] text-slate-300">{statusData.jobs[0].stage_message}</div>
+                  </SocCard>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>

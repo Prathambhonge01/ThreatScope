@@ -225,6 +225,9 @@ class MLModelVersion(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
     scores_calibrated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     artifact_path: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    artifact_sha256: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    dataset_version: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    feature_schema_version: Mapped[str] = mapped_column(String(32), default="3.0.0", nullable=False)
     feature_schema: Mapped[list | None] = mapped_column(JSON, nullable=True)
     training_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -267,3 +270,41 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class DatasetVersion(Base):
+    __tablename__ = "dataset_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    version_tag: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    provenance: Mapped[str] = mapped_column(String(64), default="telemetry_history", nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(32), default="3.0.0", nullable=False)
+    row_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    missing_value_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    positive_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    negative_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    verified_label_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    weak_label_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    readiness_status: Mapped[str] = mapped_column(String(32), default="ready", nullable=False)
+    quality_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255), default="system", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class MLTrainingJob(Base):
+    __tablename__ = "ml_training_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    job_uid: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="queued", index=True, nullable=False)
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    stage_message: Mapped[str] = mapped_column(String(255), default="Queued for dataset validation", nullable=False)
+    dataset_version: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    trained_model_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(255), default="system", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -45,6 +45,9 @@ def ensure_schema_columns() -> None:
         ("alerts", "occurrence_count", "INTEGER DEFAULT 1 NOT NULL"),
         ("alerts", "last_seen_at", "DATETIME"),
         ("alerts", "false_positive", "BOOLEAN DEFAULT 0 NOT NULL"),
+        ("ml_model_versions", "artifact_sha256", "VARCHAR(64) DEFAULT '' NOT NULL"),
+        ("ml_model_versions", "dataset_version", "VARCHAR(64) DEFAULT '' NOT NULL"),
+        ("ml_model_versions", "feature_schema_version", "VARCHAR(32) DEFAULT '3.0.0' NOT NULL"),
     ]
     with engine.begin() as conn:
         for table, col, ddl in alterations:

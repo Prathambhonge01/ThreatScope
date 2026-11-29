@@ -284,6 +284,9 @@ export interface MLModelVersion {
   status: string;
   is_active: boolean;
   scores_calibrated: boolean;
+  artifact_sha256?: string;
+  dataset_version?: string;
+  feature_schema_version?: string;
   feature_schema?: string[] | null;
   training_metadata?: {
     dataset?: {
@@ -296,10 +299,13 @@ export interface MLModelVersion {
     };
     split?: {
       strategy: string;
+      three_way_feasible?: boolean;
       test_ratio: number;
       train_count: number;
+      val_count?: number;
       test_count: number;
       train_positive: number;
+      val_positive?: number;
       test_positive: number;
       train_max_timestamp: string;
       test_min_timestamp: string;
@@ -315,6 +321,10 @@ export interface MLModelVersion {
     pr_auc?: number | null;
     roc_auc?: number | null;
     false_positive_rate?: number;
+    false_negative_rate?: number;
+    dataset_size?: number;
+    evaluation_date?: string;
+    model_version?: string;
     confusion_matrix?: { tn: number; fp: number; fn: number; tp: number };
     test_support?: { total: number; positive: number; negative: number };
     inference_latency_ms?: number;
@@ -362,6 +372,43 @@ export interface MLPrediction {
   created_at: string;
 }
 
+export interface DatasetVersion {
+  id: number;
+  version_tag: string;
+  provenance: string;
+  schema_version: string;
+  row_count: number;
+  duplicate_count: number;
+  missing_value_count: number;
+  positive_count: number;
+  negative_count: number;
+  verified_label_count: number;
+  weak_label_count: number;
+  readiness_status: string;
+  quality_report?: {
+    readiness_reasons?: string[];
+    raw_row_count?: number;
+  } | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface MLTrainingJob {
+  id: number;
+  job_uid: string;
+  status: string;
+  progress_pct: number;
+  stage_message: string;
+  dataset_version: string;
+  trained_model_ids?: number[] | null;
+  error_message?: string | null;
+  cancel_requested: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string | null;
+}
+
 export interface MLStatusResponse {
   status: "ready" | "untrained";
   feature_schema: string[];
@@ -369,6 +416,8 @@ export interface MLStatusResponse {
   models: MLModelVersion[];
   active_model: MLModelVersion | null;
   anomaly_model: MLModelVersion | null;
+  latest_dataset?: DatasetVersion | null;
+  jobs?: MLTrainingJob[];
   monitoring: {
     has_active_model: boolean;
     active_model_name: string | null;

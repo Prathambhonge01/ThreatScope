@@ -346,12 +346,53 @@ class MLModelVersionOut(BaseModel):
     status: str
     is_active: bool
     scores_calibrated: bool
+    artifact_sha256: str = ""
+    dataset_version: str = ""
+    feature_schema_version: str = "3.0.0"
     feature_schema: Optional[list[str]] = None
     training_metadata: Optional[dict[str, Any]] = None
     metrics: Optional[dict[str, Any]] = None
     feature_importances: Optional[list[dict[str, Any]]] = None
     created_by: str
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class DatasetVersionOut(BaseModel):
+    id: int
+    version_tag: str
+    provenance: str
+    schema_version: str
+    row_count: int
+    duplicate_count: int
+    missing_value_count: int
+    positive_count: int
+    negative_count: int
+    verified_label_count: int
+    weak_label_count: int
+    readiness_status: str
+    quality_report: Optional[dict[str, Any]] = None
+    created_by: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MLTrainingJobOut(BaseModel):
+    id: int
+    job_uid: str
+    status: str
+    progress_pct: int
+    stage_message: str
+    dataset_version: str
+    trained_model_ids: Optional[list[int]] = None
+    error_message: Optional[str] = None
+    cancel_requested: bool
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    completed_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 

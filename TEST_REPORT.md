@@ -20,3 +20,15 @@
   - Browser tokens remain stored in `localStorage` as Bearer JWTs (immune to ambient cookie CSRF, though an HttpOnly cookie + CSRF double-submit mode can be added when moving to a dedicated same-site domain).
   - Rate-limiting buckets remain in-memory per process; Redis-backed distributed rate limiting is planned for Phase 5.
 
+## Phase 2 — Machine Learning Correctness (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **27 passed, 0 failed, 0 skipped, 1 warning** (`30.27s`).
+  - Newly added (`tests/test_phase2_ml.py`):
+    - `test_chronological_three_way_split_boundaries` — PASSED
+    - `test_phase2_dataset_quality_sha256_integrity_and_async_jobs` — PASSED
+  - Added `tests/conftest.py` (`reset_rate_limit_buckets`) to isolate per-IP login rate-limit state across test cases.
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed cleanly.
+- **Known Limitations**:
+  - Background training jobs run via FastAPI `BackgroundTasks` in-process (sufficient for local/single-instance deployments); Celery worker offload is planned for Phase 5.
+  - Local explanations use exact linear log-odds contributions (Logistic Regression) and tree-importance-weighted standardized deviations (Random Forest) rather than TreeSHAP.
+

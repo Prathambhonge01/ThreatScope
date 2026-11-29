@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 import numpy as np
@@ -14,8 +15,15 @@ from sklearn.metrics import (
 )
 
 
-def evaluate_supervised_model(model: Any, X_test: np.ndarray, y_test: np.ndarray) -> dict[str, Any]:
-    """Compute honest held-out metrics including PR-AUC, Confusion Matrix, FPR, and latency."""
+def evaluate_supervised_model(
+    model: Any,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    *,
+    model_version: str = "",
+    dataset_size: int | None = None,
+) -> dict[str, Any]:
+    """Compute honest held-out metrics including PR-AUC, Confusion Matrix, FPR, FNR, and latency."""
     start = time.perf_counter()
     y_pred = model.predict(X_test)
     elapsed_ms = (time.perf_counter() - start) * 1000.0
@@ -32,6 +40,7 @@ def evaluate_supervised_model(model: Any, X_test: np.ndarray, y_test: np.ndarray
     recall = float(recall_score(y_test, y_pred, zero_division=0))
     f1 = float(f1_score(y_test, y_pred, zero_division=0))
     fpr = float(fp / (fp + tn)) if (fp + tn) > 0 else 0.0
+    fnr = float(fn / (fn + tp)) if (fn + tp) > 0 else 0.0
     accuracy = float((tp + tn) / max(len(y_test), 1))
 
     unique_classes = set(int(v) for v in np.unique(y_test))
@@ -46,6 +55,7 @@ def evaluate_supervised_model(model: Any, X_test: np.ndarray, y_test: np.ndarray
         "pr_auc": round(pr_auc, 4) if pr_auc is not None else None,
         "roc_auc": round(roc_auc, 4) if roc_auc is not None else None,
         "false_positive_rate": round(fpr, 4),
+        "false_negative_rate": round(fnr, 4),
         "confusion_matrix": {
             "tn": int(tn),
             "fp": int(fp),
@@ -57,6 +67,9 @@ def evaluate_supervised_model(model: Any, X_test: np.ndarray, y_test: np.ndarray
             "positive": int((y_test == 1).sum()),
             "negative": int((y_test == 0).sum()),
         },
+        "dataset_size": int(dataset_size if dataset_size is not None else len(y_test)),
+        "evaluation_date": datetime.now(timezone.utc).isoformat(),
+        "model_version": model_version,
         "inference_latency_ms": round(elapsed_ms / max(len(X_test), 1), 4),
         "batch_latency_ms": round(elapsed_ms, 3),
         "scores_calibrated": True,

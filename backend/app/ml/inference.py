@@ -50,7 +50,10 @@ def predict_telemetry(db: Session, request: MLPredictRequest) -> MLPredictionLog
     else:
         feature_map = extract_event_features(request.model_dump())
 
-    bundle = load_model_bundle(primary_model_row.artifact_path)
+    bundle = load_model_bundle(
+        primary_model_row.artifact_path,
+        expected_sha256=primary_model_row.artifact_sha256,
+    )
     expected_features: list[str] = list(bundle["feature_names"])
     if expected_features != FEATURE_NAMES:
         raise RuntimeError("Model feature schema mismatch between saved artifact and live extractor.")
@@ -78,7 +81,10 @@ def predict_telemetry(db: Session, request: MLPredictRequest) -> MLPredictionLog
         companion = get_latest_anomaly_model(db)
         if companion is not None:
             try:
-                comp_bundle = load_model_bundle(companion.artifact_path)
+                comp_bundle = load_model_bundle(
+                    companion.artifact_path,
+                    expected_sha256=companion.artifact_sha256,
+                )
                 comp_scaler = comp_bundle.get("scaler")
                 comp_input = comp_scaler.transform(vector) if comp_scaler is not None else vector
                 raw_score = -comp_bundle["model"].decision_function(comp_input)[0]
