@@ -2,6 +2,14 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.9] — 2026-11-29 (Phase 9: ThreatScope Detection Lab)
+
+### Added
+- `backend/app/services/detection_lab.py` — Isolated defensive evaluation engine with curated synthetic fixture packs (`core_defensive_suite`, `auth_and_spray_suite`), custom JSON fixture support, optional read-only historical event replay, and Precision / Recall / F1 / FPR metrics without writing to `SecurityEvent`, `Alert`, `Incident`, `IPIntelligence`, or `MLPredictionLog`.
+- `backend/app/routers/lab.py` & registration in `backend/app/main.py` — `GET /api/lab/fixtures` (authenticated) and `POST /api/lab/evaluate` (`require_analyst`).
+- `frontend/app/detection-lab/page.tsx` & navigation link in `frontend/components/AppShell.tsx` — Dedicated ThreatScope Detection Lab workspace with isolation badge, fixture pack selector, threshold slider, custom JSON editor, and explainable outcome trace table.
+- `backend/tests/test_phase9_detection_lab.py` — Regression test verifying auth, viewer `403` enforcement, synthetic + historical replay evaluation, and zero production DB mutations.
+
 ## [3.0.0-alpha.8] — 2026-11-29 (Phase 8: Dashboard & Workspace Improvements)
 
 ### Added

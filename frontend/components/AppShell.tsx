@@ -35,6 +35,7 @@ import {
   Grid3X3,
   HardDrive,
   ServerCog,
+  FlaskConical,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
@@ -60,6 +61,7 @@ const NAV_ITEMS = [
   { href: "/ml-analytics", label: "Model Analytics", icon: BarChart3, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/intel", label: "Threat Intelligence", icon: Globe2, group: "THREAT INTELLIGENCE" },
   { href: "/hunting", label: "Threat Hunting", icon: Network, group: "THREAT INTELLIGENCE" },
+  { href: "/detection-lab", label: "Detection Lab", icon: FlaskConical, group: "THREAT INTELLIGENCE" },
   { href: "/mitre", label: "MITRE ATT&CK", icon: Grid3X3, group: "THREAT INTELLIGENCE" },
   { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "ADMINISTRATION" },
   { href: "/rules", label: "Detection Rules", icon: Sliders, group: "ADMINISTRATION" },

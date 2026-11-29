@@ -10,8 +10,8 @@
 | Phase 6 | Premium UI/UX Design System | Completed | Refined Midnight Intelligence `#050810`–`#162033` dark & light palette tokens, `.ts-glass` surfaces, `.ts-tabular`/`.ts-eyebrow`/`.ts-kbd` typography & `:focus-visible` rings, new `Badge` & `DataTable` primitives, scroll-locked `Modal`, theme-aware `ErrorBanner`/`Button`, and ThreatScope 3.0 header/title polish; 33/33 backend tests + lint + 24/24 frontend build passing. |
 | Phase 7 | Advanced Animations & Visual Effects | Completed | Standardized `MOTION_TOKENS`, `useInViewPause` offscreen/tab-visibility pausing, `VisualMode` (`minimal` / `balanced` / `cinematic`) in `ui-preferences.tsx` & Settings UI, reduced-motion CSS overrides, and state-accurate `AiIntelligenceOrb` wired into AI SOC Analyst 3.0 & `AnalystAgentPanel`; 33/33 backend tests + lint + 24/24 frontend build passing. |
 | Phase 8 | Dashboard & Workspace Improvements | Completed | Customizable Dashboard widget visibility/order/density (`threatscope_dashboard_prefs_v1`), Event Explorer saved filter views & column visibility (`threatscope_events_saved_views_v1`, `threatscope_events_cols_v1`), Threat Hunting interactive SVG zoom/pan + entity/risk filters, and Split-Panel AI Investigation mode in AI SOC Analyst 3.0; 33/33 backend tests + lint + 24/24 frontend build passing. |
-| Phase 9 | ThreatScope Detection Lab | Pending | Ready to begin upon approval |
-| Phase 10 | Performance Optimization | Pending | — |
+| Phase 9 | ThreatScope Detection Lab | Completed | Isolated defensive `detection_lab.py` service & `/api/lab/fixtures` + `/api/lab/evaluate` router (`require_analyst`), synthetic fixture packs + read-only historical replay with zero production DB writes, `/detection-lab` workspace UI, and `test_phase9_detection_lab.py`; 34/34 backend tests + lint + 25/25 frontend build passing. |
+| Phase 10 | Performance Optimization | Pending | Ready to begin upon approval |
 | Phase 11 | Testing & Quality Assurance | Pending | — |
 | Phase 12 | Deployment & Documentation | Pending | — |
 

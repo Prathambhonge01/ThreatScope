@@ -83,3 +83,12 @@
 - **Known Limitations**:
   - Workspace customization preferences (`localStorage`) and interactive SVG zoom/pan interactions were verified via TypeScript/ESLint/Next.js production build; automated browser E2E interaction checks are scheduled for Phase 11.
 
+## Phase 9 — ThreatScope Detection Lab (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **34 passed, 0 failed, 0 skipped, 1 warning** (`44.37s`).
+  - Newly added (`tests/test_phase9_detection_lab.py`):
+    - `test_detection_lab_isolation_rbac_and_zero_production_writes` — PASSED (verifies 401 unauthenticated, 403 viewer on `/api/lab/evaluate`, analyst synthetic + historical read-only replay, and exact `SecurityEvent`/`Alert`/`Incident` count preservation).
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **25/25 routes built** (including `/detection-lab`), TypeScript passed in `12.8s`, static generation completed cleanly.
+- **Known Limitations**:
+  - Historical replay in Detection Lab derives baseline IP reputation heuristics from stored `risk_score` rather than calling external threat-intel feeds so offline/isolated evaluations remain deterministic and network-free.
+
