@@ -2,6 +2,12 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.3] — 2026-11-29 (Phase 3: ThreatScope Hybrid Detection Engine)
+### Detection Engineering
+- Added `backend/app/services/hybrid_detection.py` (`fuse_detection_signals`) combining deterministic rule scores, correlation signals, IP threat intel, and compatible active ML model predictions + companion Isolation Forest anomaly scores.
+- Integrated hybrid fusion into `analyze_and_ingest_event()` (`backend/app/services/ingestion.py`), storing per-signal evidence and uncertainty in `detection_evidence["hybrid_assessment"]` and enriching generated alerts with rule + model explanations.
+- Preserved rule-only fallback when ML is untrained, schema-incompatible, or fails SHA-256 integrity checks, and kept `response_status` strictly separated (`pending_review` vs. verified containment).
+
 ## [3.0.0-alpha.2] — 2026-11-29 (Phase 2: Machine Learning Correctness)
 ### Machine Learning & Data Engineering
 - Added `DatasetVersion` model and `analyze_and_register_dataset()` (`backend/app/ml/datasets.py`) with schema versioning (`3.0.0`), duplicate detection & removal, missing/finite checks, explicit verified vs. weak label accounting, and training readiness status (`POST /api/ml/datasets/check`, `GET /api/ml/datasets`).

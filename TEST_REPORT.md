@@ -32,3 +32,12 @@
   - Background training jobs run via FastAPI `BackgroundTasks` in-process (sufficient for local/single-instance deployments); Celery worker offload is planned for Phase 5.
   - Local explanations use exact linear log-odds contributions (Logistic Regression) and tree-importance-weighted standardized deviations (Random Forest) rather than TreeSHAP.
 
+## Phase 3 — ThreatScope Hybrid Detection Engine (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **28 passed, 0 failed, 0 skipped, 1 warning** (`35.24s`).
+  - Newly added (`tests/test_phase3_hybrid.py`):
+    - `test_hybrid_detection_fallback_and_ml_fusion` — PASSED (verifies rule-only fallback when untrained, hybrid rule+ML fusion with uncertainty & explanation when trained, and graceful skip when model schema is incompatible).
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed cleanly.
+- **Known Limitations**:
+  - Hybrid fusion blends rule risk and ML probability with a rule-floor (`max(rule_risk, 0.65 * rule_risk + 0.35 * ml_risk)`), so ML can elevate borderline events without suppressing deterministic high-severity rules.
+

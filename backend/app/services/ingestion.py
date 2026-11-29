@@ -14,6 +14,7 @@ from ..models import (
 from .correlation import compute_ip_window_signals
 from .detection import evaluate_event_detection
 from .enrichment import enrich_ip_intelligence
+from .hybrid_detection import fuse_detection_signals
 from .logging_config import get_logger
 
 logger = get_logger("threatscope.ingestion")
@@ -90,10 +91,34 @@ async def analyze_and_ingest_event(
             enabled_rules=enabled_rules,
         )
 
-        risk_score = eval_result["risk_score"]
-        severity = eval_result["severity"]
+        raw = raw_payload if isinstance(raw_payload, dict) else {}
+        ml_payload = {
+            "timestamp": now,
+            "source_ip": source_ip,
+            "event_type": event_type,
+            "status": eval_result["legacy_status"],
+            "status_code": raw.get("status_code"),
+            "bytes_transferred": raw.get("bytes_transferred", 0),
+            "endpoint": endpoint,
+            "raw_log": raw.get("raw_log") or description or "",
+            "user_agent": raw.get("user_agent", ""),
+            "target_port": raw.get("target_port") or raw.get("destination_port"),
+            "is_malicious_feed": 1 if intel.is_malicious else 0,
+            "ip_reputation_score": float(intel.reputation_score or 0.0),
+            "failed_attempts_window": int(signals.get("recent_failed_logins", 0)),
+            "event_count_window": int(signals.get("recent_event_count", 0)),
+            "unique_endpoints_window": int(signals.get("distinct_endpoints", 0)),
+        }
+        hybrid = fuse_detection_signals(db, rule_eval=eval_result, event_payload=ml_payload)
+
+        risk_score = hybrid["fused_risk_score"]
+        severity = hybrid["fused_severity"]
         rules_fired = eval_result["rules_fired"]
         rule_triggered = eval_result["rule_triggered"]
+        combined_evidence = {
+            **eval_result["evidence"],
+            "hybrid_assessment": hybrid,
+        }
         auto_desc = description or (
             f"{event_type.replace('_', ' ').title()} targeting {endpoint} for user '{username}' "
             f"from {source_ip} ({intel.city}, {intel.country})."
@@ -121,11 +146,11 @@ async def analyze_and_ingest_event(
             severity=severity,
             risk_score=risk_score,
             status=eval_result["legacy_status"],
-            detection_status=eval_result["detection_status"],
-            response_status=eval_result["response_status"],
+            detection_status=hybrid["detection_status"],
+            response_status=hybrid["response_status"],
             rule_triggered=rule_triggered,
             description=auto_desc,
-            detection_evidence=eval_result["evidence"],
+            detection_evidence=combined_evidence,
             raw_payload=raw_payload or {"sensor": source_system, "velocity_window": signals["recent_event_count"] + 1},
         )
         db.add(event)
@@ -165,7 +190,7 @@ async def analyze_and_ingest_event(
             else:
                 created_alert = Alert(
                     title=f"{severity.upper()}: {event_type.replace('_', ' ').title()} from {source_ip}",
-                    description=f"{auto_desc} Triggered: {rule_triggered}",
+                    description=f"{auto_desc} {hybrid['explanation']}",
                     severity=severity,
                     status="open",
                     source_ip=source_ip,
