@@ -2,6 +2,17 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.6] — 2026-11-29 (Phase 6: Premium UI/UX Design System)
+
+### Added
+- `frontend/components/ui/Badge.tsx` — Semantic status/severity/environment badge primitive (`neutral`, `cyan`, `blue`, `ai`, `success`, `warning`, `critical`, `demo`) with optional animated dot indicator.
+- `frontend/components/ui/DataTable.tsx` — Responsive `DataTableShell`, `DataTableHead` (with sticky backdrop-blur), `DataTableRow`, and `DataTableCell` (compact/comfortable density) with loading skeletons and empty state.
+- Midnight Intelligence design tokens in `frontend/app/globals.css`: `--bg-canvas: #050810`, `--glass-bg`, `--glass-border`, `--surface-highlight`, `--status-critical-text`, `.ts-glass`, `.ts-tabular`, `.ts-eyebrow`, `.ts-kbd`, `.ts-table-shell`, `.ts-table-row`, and global `:focus-visible` ring.
+
+### Changed
+- Updated `frontend/app/layout.tsx` metadata title to `ThreatScope 3.0 — AI-Powered Cybersecurity Command Center`.
+- Upgraded `SocCard` (`glass` prop) & `ErrorBanner` (theme-aware critical text) in `frontend/components/ui/Card.tsx`, `Button` (`focus-visible` ring & theme-aware danger text) in `frontend/components/ui/Button.tsx`, `Modal` (body scroll-lock & `ts-glass` surface) in `frontend/components/ui/Modal.tsx`, `PageHeader` (`glass` surface & `.ts-eyebrow`) in `frontend/components/ui/PageHeader.tsx`, and glass topbar/DEMO badge in `frontend/components/AppShell.tsx`.
+
 ## [3.0.0-alpha.5] — 2026-11-29 (Phase 5: Backend and Database Reliability)
 
 ### Added

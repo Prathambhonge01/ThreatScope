@@ -9,6 +9,7 @@ interface PageHeaderProps {
   eyebrow?: string;
   icon?: React.ReactNode;
   actions?: React.ReactNode;
+  glass?: boolean;
   className?: string;
 }
 
@@ -18,18 +19,20 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   eyebrow,
   icon,
   actions,
+  glass = true,
   className,
 }) => {
   return (
     <div
       className={cn(
-        "ts-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4",
+        glass ? "ts-glass rounded-[0.875rem]" : "ts-card",
+        "p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4",
         className
       )}
     >
-      <div>
+      <div className="min-w-0">
         {eyebrow && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#00D9FF] uppercase tracking-wider">
+          <div className="flex flex-wrap items-center gap-2 ts-eyebrow">
             {eyebrow}
           </div>
         )}

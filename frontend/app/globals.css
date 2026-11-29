@@ -2,13 +2,16 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #070b14;
-  --bg-secondary: #0b1120;
-  --bg-sidebar: #0b1120;
-  --bg-card: #101827;
+  --bg-canvas: #050810;
+  --bg-secondary: #0a101e;
+  --bg-sidebar: #090f1d;
+  --bg-card: #0e1628;
   --bg-elevated: #162033;
-  --bg-inset: #0b1120;
-  --border-default: #243247;
+  --bg-inset: #080d1a;
+  --glass-bg: rgba(14, 22, 40, 0.78);
+  --glass-border: rgba(52, 71, 102, 0.52);
+  --surface-highlight: rgba(255, 255, 255, 0.04);
+  --border-default: #223047;
   --border-strong: #344766;
   --accent-cyan: #00d9ff;
   --accent-blue: #3b82f6;
@@ -17,12 +20,13 @@
   --status-success: #10b981;
   --status-warning: #f59e0b;
   --status-critical: #ef4444;
+  --status-critical-text: #fca5a5;
   --text-primary: #e2e8f0;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
-  --grid-line: rgba(36, 50, 71, 0.28);
-  --glow-cyan: rgba(0, 217, 255, 0.08);
-  --glow-ai: rgba(139, 92, 246, 0.08);
+  --grid-line: rgba(36, 50, 71, 0.24);
+  --glow-cyan: rgba(0, 217, 255, 0.09);
+  --glow-ai: rgba(139, 92, 246, 0.09);
 }
 
 [data-theme="light"] {
@@ -32,6 +36,9 @@
   --bg-card: #ffffff;
   --bg-elevated: #f8fafc;
   --bg-inset: #f8fafc;
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(148, 163, 184, 0.42);
+  --surface-highlight: rgba(255, 255, 255, 0.8);
   --border-default: #cbd5e1;
   --border-strong: #94a3b8;
   --accent-cyan: #0284c7;
@@ -41,12 +48,13 @@
   --status-success: #059669;
   --status-warning: #d97706;
   --status-critical: #dc2626;
+  --status-critical-text: #b91c1c;
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
   --grid-line: rgba(148, 163, 184, 0.22);
-  --glow-cyan: rgba(2, 132, 199, 0.05);
-  --glow-ai: rgba(124, 58, 237, 0.05);
+  --glow-cyan: rgba(2, 132, 199, 0.06);
+  --glow-ai: rgba(124, 58, 237, 0.06);
 }
 
 @theme inline {
@@ -104,6 +112,61 @@ body {
 .ts-inset {
   background-color: var(--bg-inset);
   border: 1px solid var(--border-default);
+}
+
+/* Midnight Intelligence Glass & Typography Primitives */
+.ts-glass {
+  background-color: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 8px 32px -10px rgba(2, 6, 23, 0.45);
+}
+
+.ts-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-eyebrow {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+}
+
+.ts-kbd {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  color: var(--text-muted);
+}
+
+.ts-table-shell {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-card);
+}
+
+.ts-table-row {
+  border-bottom: 1px solid var(--border-default);
+  transition: background-color 0.14s ease;
+}
+.ts-table-row:last-child {
+  border-bottom: none;
+}
+.ts-table-row:hover {
+  background-color: rgba(0, 217, 255, 0.04);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 .ts-input {

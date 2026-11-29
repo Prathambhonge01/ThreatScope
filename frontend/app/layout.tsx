@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ThreatScope 2.0 — AI-Powered Cybersecurity Command Center",
+  title: "ThreatScope 3.0 — AI-Powered Cybersecurity Command Center",
   description: "Real-time security monitoring, ML threat detection, and evidence-grounded AI investigations.",
   icons: {
     icon: "/favicon.svg",

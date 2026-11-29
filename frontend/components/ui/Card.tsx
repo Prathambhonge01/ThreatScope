@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface SocCardProps extends React.HTMLAttributes<HTMLDivElement> {
   interactive?: boolean;
+  glass?: boolean;
   accent?: "none" | "cyan" | "blue" | "ai" | "emerald" | "amber" | "critical";
 }
 
@@ -23,13 +24,14 @@ export const SocCard: React.FC<SocCardProps> = ({
   children,
   className,
   interactive = false,
+  glass = false,
   accent = "none",
   ...rest
 }) => {
   return (
     <div
       className={cn(
-        "ts-card",
+        glass ? "ts-glass rounded-[0.875rem]" : "ts-card",
         interactive && "ts-card-interactive",
         ACCENT_TOP[accent],
         className
@@ -48,7 +50,7 @@ export const ErrorBanner: React.FC<{ message: string; className?: string }> = ({
   <div
     role="alert"
     className={cn(
-      "rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-2.5 text-xs text-red-300 flex items-center gap-2",
+      "rounded-xl border border-[#EF4444]/40 bg-[#EF4444]/10 px-4 py-2.5 text-xs text-[var(--status-critical-text)] flex items-center gap-2",
       className
     )}
   >

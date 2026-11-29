@@ -474,7 +474,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </AnimatePresence>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <header className="h-14 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] min-w-0">
             <button
               type="button"
@@ -485,11 +485,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Menu className="h-4 w-4" />
             </button>
             <ShieldCheck className="h-4 w-4 text-[#10B981] shrink-0" />
-            <span className="hidden md:inline">ThreatScope 3.0</span>
+            <span className="hidden md:inline font-medium">ThreatScope 3.0</span>
             {isDemoSession && (
               <span
                 title="Isolated demonstration session — not for production telemetry"
-                className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-semibold uppercase tracking-wider shrink-0"
+                className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-[var(--status-warning)] font-mono text-[10px] font-semibold uppercase tracking-wider shrink-0"
               >
                 DEMO
               </span>

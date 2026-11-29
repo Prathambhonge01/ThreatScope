@@ -19,7 +19,7 @@ const VARIANT_CLASSES: Record<Variant, string> = {
   secondary:
     "bg-[var(--bg-elevated)] hover:bg-[var(--border-default)] text-[var(--text-primary)] border border-[var(--border-default)] font-medium",
   danger:
-    "bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-red-300 border border-[#EF4444]/40 font-medium",
+    "bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-[var(--status-critical-text)] border border-[#EF4444]/40 font-medium",
   ghost:
     "bg-transparent hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent",
 };
@@ -42,7 +42,7 @@ export const Button: React.FC<ButtonProps> = ({
     <button
       disabled={disabled || loading}
       className={cn(
-        "inline-flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-cyan)]/60",
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className
