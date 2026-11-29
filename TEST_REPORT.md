@@ -113,3 +113,10 @@
 - **Known Limitations**:
   - Live browser Playwright visual/accessibility DOM audits and live external LLM/Redis-broker integration tests were not executed in the offline CI environment; all API contracts, auth gates, ML integrity, AI guardrails, and isolated lab invariants passed deterministically.
 
+## Phase 12 — Deployment & Documentation (2026-11-29)
+- **Alembic Migration Check**: `alembic heads` -> `0001_initial (head)`; `alembic current` executed cleanly.
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **38 passed, 0 failed, 0 skipped, 1 warning** (`59.16s`).
+- **Frontend (`npx tsc --noEmit`, `npm run lint`, `npm run build`)**: **0 TypeScript errors**, **0 ESLint errors/warnings**, **25/25 routes built** cleanly.
+- **Known Limitations**:
+  - Multi-container `docker compose up --build -d` runtime smoke check was not executed inside this Windows workspace session; Compose networking, resource limits, and healthchecks were validated statically in `docker-compose.yml`.
+

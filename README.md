@@ -1,8 +1,8 @@
-# ThreatScope 2.0 — AI-Powered Security Operations & Threat Intelligence Platform
+# ThreatScope 3.0 — AI-Powered Security Operations & Threat Intelligence Platform
 
 **See threats. Understand risks. Stay protected.**
 
-ThreatScope 2.0 is a full-stack Security Operations Center (SOC), Machine Learning detection, and AI-assisted investigation platform built with **Next.js 16 (React, TypeScript, Tailwind CSS, Framer Motion, Recharts)** and **FastAPI (Python, SQLAlchemy, Alembic, PostgreSQL/SQLite, Redis, Celery, Scikit-learn, Argon2, WebSockets)**.
+ThreatScope 3.0 is a full-stack Security Operations Center (SOC), Hybrid Rule + Machine Learning detection, and evidence-grounded AI investigation platform built with **Next.js 16 (React, TypeScript, Tailwind CSS, Framer Motion, Recharts)** and **FastAPI (Python, SQLAlchemy, Alembic, PostgreSQL/SQLite, Redis, Celery, Scikit-learn, Argon2, WebSockets)**.
 
 ---
 
@@ -68,9 +68,10 @@ flowchart LR
 
 ### Threat Intelligence & Governance
 - `/intel` — **Threat Intelligence**: Interactive zoom/pan/heatmap GeoIP visualization (with approximate-location disclaimer) and IP reputation inspection (Blocklist.de, Abuse.ch Feodo Tracker, Emerging Threats, plus optional AbuseIPDB / OTX).
-- `/hunting` — **Threat Hunting Graph**: Interactive entity correlation topology (`Source IP -> User -> Endpoint -> Host`) with IP subgraph isolation.
+- `/hunting` — **Threat Hunting Graph**: Interactive entity correlation topology (`Source IP -> User -> Endpoint -> Host`) with zoom, drag-to-pan, entity-type & risk filters, and IP subgraph isolation.
+- `/detection-lab` — **ThreatScope Detection Lab**: Isolated defensive evaluation workspace (`GET /api/lab/fixtures`, `POST /api/lab/evaluate`) for testing deterministic rules and hybrid ML fusion against curated synthetic fixtures, custom JSON payloads, or read-only historical snapshots with zero production DB writes.
 - `/mitre` — **MITRE ATT&CK Matrix**: Live tactic/technique hit counts and active detection rule coverage.
-- `/rules`, `/reports`, `/admin`, `/system-health`, `/settings` — Versioned detection rules with measured precision, executive report exports, RBAC user administration, immutable audit logs, retention policies, and UI motion/theme controls.
+- `/rules`, `/reports`, `/admin`, `/system-health`, `/settings` — Versioned detection rules with measured precision, executive report exports, RBAC user administration, immutable audit logs, multi-component system health matrix, and Midnight Intelligence UI / Visual Mode (`Minimal` / `Balanced` / `Cinematic`) controls.
 
 ---
 
@@ -132,6 +133,14 @@ npm run build
 
 ## Deployment & Operations
 
-- **Docker Compose**: `docker compose up --build -d` runs PostgreSQL 16, Redis 7, FastAPI API, Celery worker, and Next.js web frontend with non-root containers, healthchecks, and persistent volumes (`pgdata`, `redisdata`, `ml_artifacts`).
+- **Docker Compose**: `docker compose up --build -d` runs PostgreSQL 16, Redis 7, FastAPI API, Celery worker, and Next.js web frontend on an isolated `threatscope_internal` network with `no-new-privileges`, `127.0.0.1`-bound edge ports, and 8 GB RAM-calibrated resource limits (~3.3 GB combined ceiling across all 5 services).
 - **Render + Vercel**: Deploy `backend/` via `render.yaml` and `frontend/` on Vercel via `vercel.json`.
 - See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the production security checklist, PostgreSQL backup/restore commands, Alembic migrations, ML artifact recovery, and dependency audit procedures.
+
+---
+
+## Known Limitations & Scope Boundaries
+
+- **Offline / Local-First Defaults**: `ALLOW_EXTERNAL_AI_PROVIDERS` defaults to `false`; external LLM APIs (OpenAI / Ollama) and live Redis/Celery broker pings are optional and fall back to deterministic evidence-grounded summarization when unavailable.
+- **GeoIP & Historical Replay**: Built-in GeoIP enrichment uses local cached lookup heuristics when offline (approximate city/country level only). Detection Lab historical replay derives baseline IP reputation from stored `risk_score` to avoid external network calls during isolated testing.
+- **No Autonomous Offensive or Unverified Blocking**: ThreatScope 3.0 separates detection from human-reviewed containment and never executes autonomous offensive actions or claims a threat was blocked without verified responder confirmation.

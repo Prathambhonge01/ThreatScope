@@ -2,12 +2,14 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    networks:
+      - threatscope_internal
+    mem_limit: 512m
+    cpus: 1.0
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-threatscope}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-threatscope_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-threatscope}
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,9 +21,11 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
-    ports:
-      - "6379:6379"
+    networks:
+      - threatscope_internal
+    mem_limit: 256m
+    cpus: 0.5
+    command: ["redis-server", "--save", "60", "1", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru", "--loglevel", "warning"]
     volumes:
       - redisdata:/data
     healthcheck:
@@ -33,13 +37,19 @@ services:
   api:
     build: ./backend
     restart: unless-stopped
+    networks:
+      - threatscope_internal
+      - threatscope_edge
+    mem_limit: 1024m
+    cpus: 1.5
     security_opt:
       - no-new-privileges:true
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       THREATSCOPE_ENV: ${THREATSCOPE_ENV:-development}
       ENABLE_DEMO_AUTH: ${ENABLE_DEMO_AUTH:-true}
+      ALLOW_EXTERNAL_AI_PROVIDERS: ${ALLOW_EXTERNAL_AI_PROVIDERS:-false}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-threatscope}:${POSTGRES_PASSWORD:-threatscope_dev_password}@postgres:5432/${POSTGRES_DB:-threatscope}
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-replace-with-strong-random-secret}
@@ -61,13 +71,19 @@ services:
   worker:
     build: ./backend
     restart: unless-stopped
+    networks:
+      - threatscope_internal
+    mem_limit: 1024m
+    cpus: 1.5
     security_opt:
       - no-new-privileges:true
-    command: ["celery", "-A", "app.celery_app.celery_app", "worker", "--loglevel=info"]
+    command: ["celery", "-A", "app.celery_app.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
     environment:
       THREATSCOPE_ENV: ${THREATSCOPE_ENV:-development}
+      ALLOW_EXTERNAL_AI_PROVIDERS: ${ALLOW_EXTERNAL_AI_PROVIDERS:-false}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-threatscope}:${POSTGRES_PASSWORD:-threatscope_dev_password}@postgres:5432/${POSTGRES_DB:-threatscope}
       REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-replace-with-strong-random-secret}
       ML_ARTIFACT_DIR: /app/ml_artifacts
     volumes:
       - ml_artifacts:/app/ml_artifacts
@@ -84,13 +100,23 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8000}
     restart: unless-stopped
+    networks:
+      - threatscope_edge
+    mem_limit: 512m
+    cpus: 1.0
     security_opt:
       - no-new-privileges:true
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       api:
         condition: service_healthy
+
+networks:
+  threatscope_internal:
+    internal: true
+  threatscope_edge:
+    driver: bridge
 
 volumes:
   pgdata:

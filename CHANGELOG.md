@@ -2,6 +2,12 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0] — 2026-11-29 (Phase 12: Deployment & Documentation — ThreatScope 3.0 Complete)
+
+### Changed
+- `docker-compose.yml` — Added isolated `threatscope_internal` (`internal: true`) network for PostgreSQL and Redis, `127.0.0.1`-bound edge ports for `api` and `web`, `ALLOW_EXTERNAL_AI_PROVIDERS` and `JWT_SECRET` environment wiring, and 8 GB RAM-calibrated `mem_limit` / `cpus` caps across all 5 services.
+- `README.md` & `ARCHITECTURE.md` — Upgraded documentation to ThreatScope 3.0 (Hybrid Detection Engine, AI SOC Analyst 3.0, ThreatScope Detection Lab, Midnight Intelligence UI, Performance Optimizations, and Known Limitations & Scope Boundaries).
+
 ## [3.0.0-alpha.11] — 2026-11-29 (Phase 11: Testing & Quality Assurance)
 
 ### Added
