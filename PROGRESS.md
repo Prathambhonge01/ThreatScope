@@ -5,8 +5,8 @@
 | Phase 1 | Security Hardening & Foundation | Completed | Production config validation, `UserSession` `jti` revocation & logout, least-privilege `viewer` registration, admin-only ML activation, `DEMO` session isolation & UI badge, WS caps; 25/25 backend tests + lint + 24/24 frontend build passing. |
 | Phase 2 | Machine Learning Correctness | Completed | Dataset registration & deduplication (`DatasetVersion`), verified vs weak label accounting, chronological 3-way split (validation-only model selection), FNR/dataset size/eval date metrics, SHA-256 artifact integrity verification, and async background `MLTrainingJob` queue; 27/27 backend tests + lint + 24/24 frontend build passing. |
 | Phase 3 | ThreatScope Hybrid Detection Engine | Completed | Added `fuse_detection_signals()` combining rules, correlation, threat intel, and compatible active ML models inside `analyze_and_ingest_event()` with `uncertainty`, traceable `hybrid_assessment`, schema-mismatch skip, and rule-only fallback; 28/28 backend tests + lint + 24/24 frontend build passing. |
-| Phase 4 | AI SOC Analyst 3.0 | Pending | Ready to begin upon approval |
-| Phase 5 | Backend & Database Reliability | Pending | — |
+| Phase 4 | AI SOC Analyst 3.0 | Completed | Multi-layer guardrails (Unicode `Cf` stripping, secret redaction, role-impersonation isolation, tool/time budgets), source-cited `evidence_verification`, `ALLOW_EXTERNAL_AI_PROVIDERS` privacy control + provider telemetry, and synthetic AI eval suite; 30/30 backend tests + lint + 24/24 frontend build passing. |
+| Phase 5 | Backend & Database Reliability | Pending | Ready to begin upon approval |
 | Phase 6 | Premium UI/UX Design System | Pending | — |
 | Phase 7 | Advanced Animations & Visual Effects | Pending | — |
 | Phase 8 | Dashboard & Workspace Improvements | Pending | — |
