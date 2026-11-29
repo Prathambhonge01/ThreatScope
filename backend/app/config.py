@@ -9,7 +9,7 @@ DEFAULT_DEV_JWT_SECRET = "threatscope-dev-secret-change-in-production"
 
 class Settings:
     PROJECT_NAME: str = "ThreatScope"
-    VERSION: str = "2.0.0-alpha.1"
+    VERSION: str = "2.0.0"
     TAGLINE: str = "See threats. Understand risks. Stay protected."
     ENVIRONMENT: str = os.getenv("THREATSCOPE_ENV", "development")
     IS_PRODUCTION: bool = ENVIRONMENT.lower() in ("production", "prod", "vercel-production")
