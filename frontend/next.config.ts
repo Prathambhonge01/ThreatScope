@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
+    optimizePackageImports: ["lucide-react", "recharts", "framer-motion"],
   },
   cacheComponents: true,
   partialPrefetching: true,

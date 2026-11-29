@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -38,10 +39,9 @@ def save_model_bundle(version_tag: str, bundle: dict[str, Any]) -> tuple[str, st
     return str(target), compute_file_sha256(target)
 
 
-def load_model_bundle(artifact_path: str, expected_sha256: str = "") -> dict[str, Any]:
-    path = Path(artifact_path)
-    if not path.exists():
-        raise FileNotFoundError(f"ML model artifact not found at '{artifact_path}'. Retrain models to regenerate.")
+@lru_cache(maxsize=4)
+def _load_verified_bundle_cached(resolved_path: str, mtime_ns: int, expected_sha256: str) -> dict[str, Any]:
+    path = Path(resolved_path)
     if expected_sha256:
         actual = compute_file_sha256(path)
         if actual != expected_sha256:
@@ -49,6 +49,19 @@ def load_model_bundle(artifact_path: str, expected_sha256: str = "") -> dict[str
                 f"ML artifact integrity verification failed for '{path.name}' (SHA-256 mismatch)."
             )
     return joblib.load(path)
+
+
+def clear_model_bundle_cache() -> None:
+    """Clear bounded in-memory ML artifact cache."""
+    _load_verified_bundle_cached.cache_clear()
+
+
+def load_model_bundle(artifact_path: str, expected_sha256: str = "") -> dict[str, Any]:
+    path = Path(artifact_path)
+    if not path.exists():
+        raise FileNotFoundError(f"ML model artifact not found at '{artifact_path}'. Retrain models to regenerate.")
+    mtime_ns = path.stat().st_mtime_ns
+    return _load_verified_bundle_cached(str(path.resolve()), mtime_ns, expected_sha256)
 
 
 def list_model_versions(db: Session) -> list[MLModelVersion]:

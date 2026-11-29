@@ -2,6 +2,14 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.10] — 2026-11-29 (Phase 10: Performance Optimization)
+
+### Added
+- Bounded `@lru_cache(maxsize=4)` ML artifact bundle cache (`_load_verified_bundle_cached`, `clear_model_bundle_cache()`) in `backend/app/ml/registry.py` keyed by `(resolved_path, mtime_ns, expected_sha256)`.
+- `GZipMiddleware(minimum_size=1024)` in `backend/app/main.py` for automatic compression of telemetry/graph/dashboard JSON payloads.
+- `experimental.optimizePackageImports` (`lucide-react`, `recharts`, `framer-motion`) in `frontend/next.config.ts` and dynamic lazy-loading (`next/dynamic`, `ssr: false`) of `GeoThreatMap` in `frontend/app/page.tsx`.
+- `test_ml_model_bundle_lru_cache_avoids_redundant_disk_loads` in `backend/tests/test_performance.py`.
+
 ## [3.0.0-alpha.9] — 2026-11-29 (Phase 9: ThreatScope Detection Lab)
 
 ### Added

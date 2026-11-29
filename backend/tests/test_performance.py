@@ -68,3 +68,29 @@ def test_workspace_endpoints_respond_within_budget():
             assert res.status_code == 200
             assert elapsed < budget_seconds, f"{path} took {elapsed:.2f}s (budget {budget_seconds}s)"
 
+
+def test_ml_model_bundle_lru_cache_avoids_redundant_disk_loads(monkeypatch, tmp_path):
+    from app.ml import registry
+
+    registry.clear_model_bundle_cache()
+    artifact_path, sha = registry.save_model_bundle("perf_cache_test", {"weights": [1, 2, 3]})
+    # save_model_bundle writes into get_artifact_dir(); clean up after test
+    import os
+    calls = {"n": 0}
+    orig_load = registry.joblib.load
+
+    def counting_load(p):
+        calls["n"] += 1
+        return orig_load(p)
+
+    monkeypatch.setattr(registry.joblib, "load", counting_load)
+    try:
+        for _ in range(3):
+            loaded = registry.load_model_bundle(artifact_path, expected_sha256=sha)
+            assert loaded["weights"] == [1, 2, 3]
+        assert calls["n"] == 1, "Bounded LRU cache should serve repeated artifact loads from memory"
+    finally:
+        registry.clear_model_bundle_cache()
+        if os.path.exists(artifact_path):
+            os.remove(artifact_path)
+

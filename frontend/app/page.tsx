@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import {
   Zap,
@@ -48,8 +49,12 @@ import {
 } from "@/lib/utils";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { AnimatedNumber, AutoSyncBar, PostureGauge } from "@/components/Motion";
-import { GeoThreatMap } from "@/components/GeoThreatMap";
 import { SocCard, ErrorBanner, SkeletonBlock } from "@/components/ui/Card";
+
+const GeoThreatMap = dynamic(
+  () => import("@/components/GeoThreatMap").then((m) => m.GeoThreatMap),
+  { ssr: false, loading: () => <SkeletonBlock className="h-72" /> }
+);
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ToastProvider";
 

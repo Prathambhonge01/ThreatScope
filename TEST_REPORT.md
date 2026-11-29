@@ -92,3 +92,12 @@
 - **Known Limitations**:
   - Historical replay in Detection Lab derives baseline IP reputation heuristics from stored `risk_score` rather than calling external threat-intel feeds so offline/isolated evaluations remain deterministic and network-free.
 
+## Phase 10 — Performance Optimization (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **35 passed, 0 failed, 0 skipped, 1 warning** (`69.74s`).
+  - Newly added (`tests/test_performance.py`):
+    - `test_ml_model_bundle_lru_cache_avoids_redundant_disk_loads` — PASSED (verifies 3 repeated `load_model_bundle()` calls execute `joblib.load()` only once while preserving SHA-256 verification and `mtime_ns` invalidation).
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **25/25 routes built** with `optimizePackageImports` enabled and `GeoThreatMap` lazy-loaded via `next/dynamic`; TypeScript passed in `11.4s`.
+- **Known Limitations**:
+  - Runtime Lighthouse/memory profiling on a physical 8 GB RAM Windows/Linux browser session was not automated in offline unit runs; backend endpoint budgets (`<3.0s`) and bundle compilation were verified.
+
