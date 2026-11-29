@@ -1,3 +1,4 @@
+import ipaddress
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..auth import get_optional_user, rate_limit, record_audit, require_analyst
+from ..auth import get_current_user, rate_limit, record_audit, require_analyst
 from ..config import get_settings
 from ..database import get_db
 from ..detection import (
@@ -35,6 +36,7 @@ settings = get_settings()
 @router.get("/api/dashboard/overview")
 def dashboard_overview(
     hours: int = Query(default=24, ge=1, le=168),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
@@ -192,6 +194,7 @@ def list_events(
     source_ip: Optional[str] = None,
     search: Optional[str] = None,
     limit: int = Query(default=100, ge=1, le=500),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     q = db.query(SecurityEvent)
@@ -216,7 +219,10 @@ def list_events(
     return q.order_by(SecurityEvent.timestamp.desc()).limit(limit).all()
 
 
-@router.post("/api/events/ingest")
+@router.post(
+    "/api/events/ingest",
+    dependencies=[Depends(rate_limit("event_ingest", max_requests=60, window_seconds=60))],
+)
 async def ingest_event(
     payload: EventIngestRequest,
     request: Request,
@@ -373,7 +379,10 @@ async def ingest_real_dataset(
     }
 
 
-@router.post("/api/intel/sync-feeds")
+@router.post(
+    "/api/intel/sync-feeds",
+    dependencies=[Depends(rate_limit("sync_feeds", max_requests=10, window_seconds=60))],
+)
 async def sync_feeds(
     request: Request,
     user: User = Depends(require_analyst),
@@ -397,6 +406,7 @@ async def sync_feeds(
 @router.get("/api/intel/ips", response_model=list[IPIntelligenceOut])
 def list_ip_intel(
     malicious_only: bool = False,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     q = db.query(IPIntelligence)
@@ -406,18 +416,27 @@ def list_ip_intel(
 
 
 @router.get("/api/intel/ip/{ip_address}")
-async def inspect_ip(ip_address: str, db: Session = Depends(get_db)):
-    intel = await enrich_ip_intelligence(db, ip_address, enrich_external=True)
+async def inspect_ip(
+    ip_address: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        validated_ip = str(ipaddress.ip_address(ip_address.strip()))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid IP address: '{ip_address}'") from exc
+
+    intel = await enrich_ip_intelligence(db, validated_ip, enrich_external=True)
     events = (
         db.query(SecurityEvent)
-        .filter(SecurityEvent.source_ip == ip_address)
+        .filter(SecurityEvent.source_ip == validated_ip)
         .order_by(SecurityEvent.timestamp.desc())
         .limit(30)
         .all()
     )
     alerts = (
         db.query(Alert)
-        .filter(Alert.source_ip == ip_address)
+        .filter(Alert.source_ip == validated_ip)
         .order_by(Alert.created_at.desc())
         .limit(15)
         .all()
@@ -429,11 +448,14 @@ async def inspect_ip(ip_address: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/api/intel/lookup")
+@router.post(
+    "/api/intel/lookup",
+    dependencies=[Depends(rate_limit("ip_lookup", max_requests=30, window_seconds=60))],
+)
 async def lookup_ip(
     payload: IPLookupRequest,
     request: Request,
-    user: Optional[User] = Depends(get_optional_user),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     intel = await enrich_ip_intelligence(
@@ -441,15 +463,14 @@ async def lookup_ip(
         payload.ip_address.strip(),
         enrich_external=payload.enrich_external,
     )
-    if user:
-        record_audit(
-            db,
-            actor_email=user.email,
-            actor_role=user.role,
-            action="IP_ENRICHMENT",
-            resource_type="ip_intel",
-            resource_id=intel.ip_address,
-            details=f"Looked up IP {intel.ip_address} (score={intel.reputation_score}, source={intel.source}).",
-            request=request,
-        )
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="IP_ENRICHMENT",
+        resource_type="ip_intel",
+        resource_id=intel.ip_address,
+        details=f"Looked up IP {intel.ip_address} (score={intel.reputation_score}, source={intel.source}).",
+        request=request,
+    )
     return IPIntelligenceOut.model_validate(intel).model_dump()

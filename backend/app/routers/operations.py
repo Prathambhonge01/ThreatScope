@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from ..auth import record_audit, require_analyst
+from ..auth import get_current_user, record_audit, require_analyst
 from ..database import get_db
 from ..models import (
     AgentRun,
@@ -39,6 +39,7 @@ def list_alerts(
     status: Optional[str] = None,
     severity: Optional[str] = None,
     limit: int = Query(default=100, ge=1, le=300),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     q = db.query(Alert)
@@ -94,6 +95,7 @@ async def update_alert(
 def list_incidents(
     status: Optional[str] = None,
     severity: Optional[str] = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     q = db.query(Incident)
@@ -105,7 +107,11 @@ def list_incidents(
 
 
 @router.get("/api/incidents/{incident_id}")
-def get_incident_detail(incident_id: int, db: Session = Depends(get_db)):
+def get_incident_detail(
+    incident_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     inc = db.query(Incident).filter(Incident.id == incident_id).first()
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found.")
@@ -312,8 +318,12 @@ async def add_incident_note(
 
 
 @router.get("/api/incidents/{incident_id}/report")
-def export_single_incident_report(incident_id: int, db: Session = Depends(get_db)):
-    detail = get_incident_detail(incident_id, db)
+def export_single_incident_report(
+    incident_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    detail = get_incident_detail(incident_id, user=user, db=db)
     inc = detail["incident"]
     lines = [
         f"# Incident Investigation Report — {inc['incident_code']}",
@@ -345,7 +355,10 @@ def export_single_incident_report(incident_id: int, db: Session = Depends(get_db
 
 
 @router.get("/api/reports/summary")
-def get_report_summary(db: Session = Depends(get_db)):
+def get_report_summary(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     now = datetime.now(timezone.utc)
     events = db.query(SecurityEvent).order_by(SecurityEvent.timestamp.desc()).all()
     alerts = db.query(Alert).order_by(Alert.created_at.desc()).all()
@@ -410,9 +423,10 @@ def get_report_summary(db: Session = Depends(get_db)):
 @router.get("/api/reports/export")
 def export_report(
     format: str = Query(default="markdown", pattern="^(markdown|json|csv)$"),
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    summary = get_report_summary(db)
+    summary = get_report_summary(user=user, db=db)
     m = summary["metrics"]
 
     if format == "json":

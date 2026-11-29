@@ -2,13 +2,26 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_health_and_overview():
+def test_health_and_authenticated_overview():
     with TestClient(app) as client:
         r = client.get("/health")
         assert r.status_code == 200
         assert r.json()["status"] == "healthy"
+        assert r.headers.get("x-content-type-options") == "nosniff"
+        assert r.headers.get("x-frame-options") == "DENY"
 
-        ov = client.get("/api/dashboard/overview")
+        # Telemetry overview must require authentication
+        unauth_ov = client.get("/api/dashboard/overview")
+        assert unauth_ov.status_code == 401
+
+        a_login = client.post(
+            "/api/auth/login",
+            json={"email": "analyst@threatscope.io", "password": "SocAnalyst!2026"},
+        )
+        assert a_login.status_code == 200
+        headers = {"Authorization": f"Bearer {a_login.json()['access_token']}"}
+
+        ov = client.get("/api/dashboard/overview", headers=headers)
         assert ov.status_code == 200
         data = ov.json()
         assert data["kpis"]["total_events"] >= 50
@@ -29,11 +42,14 @@ def test_rbac_auth_real_dataset_and_ai_analyst():
         )
         assert v_login.status_code == 200
         v_headers = {"Authorization": f"Bearer {v_login.json()['access_token']}"}
-        assert client.post(
-            "/api/events/ingest",
-            json={"source_ip": "183.62.140.253", "event_type": "failed_login"},
-            headers=v_headers,
-        ).status_code == 403
+        assert (
+            client.post(
+                "/api/events/ingest",
+                json={"source_ip": "183.62.140.253", "event_type": "failed_login"},
+                headers=v_headers,
+            ).status_code
+            == 403
+        )
 
         a_login = client.post(
             "/api/auth/login",
@@ -70,7 +86,11 @@ def test_rbac_auth_real_dataset_and_ai_analyst():
         alert_id = body["alert"]["id"]
         agent_res = client.post(
             "/api/agent/investigate",
-            json={"target_type": "alert", "target_id": alert_id, "analyst_question": "Assess SSH brute-force risk"},
+            json={
+                "target_type": "alert",
+                "target_id": alert_id,
+                "analyst_question": "Assess SSH brute-force risk",
+            },
             headers=a_headers,
         )
         assert agent_res.status_code == 200
@@ -82,6 +102,6 @@ def test_rbac_auth_real_dataset_and_ai_analyst():
         assert approve_res.status_code == 200
         assert approve_res.json()["agent_run"]["status"] == "approved"
 
-        rep = client.get("/api/reports/export?format=markdown")
+        rep = client.get("/api/reports/export?format=markdown", headers=a_headers)
         assert rep.status_code == 200
         assert "Detection Rule Summary" in rep.text

@@ -14,6 +14,7 @@ import {
   ArrowRight,
   Activity,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -93,6 +94,13 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [quickLoading, setQuickLoading] = useState<UserRole | null>(null);
+  const [demoAuthEnabled, setDemoAuthEnabled] = useState<boolean>(true);
+
+  useEffect(() => {
+    apiFetch<{ enable_demo_auth: boolean }>("/api/auth/capabilities")
+      .then((res) => setDemoAuthEnabled(Boolean(res.enable_demo_auth)))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -425,7 +433,7 @@ export default function LoginPage() {
             </form>
           </div>
 
-          {mode === "login" && (
+          {mode === "login" && demoAuthEnabled && (
             <div className="pt-4 border-t border-[#1e293b] space-y-2.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>One-click lab role entry:</span>

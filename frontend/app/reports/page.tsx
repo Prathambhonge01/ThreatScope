@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from "react";
 import Link from "next/link";
 import { FileBarChart2, FileText, FileJson, Table2, Printer } from "lucide-react";
-import { apiFetch, getExportUrl } from "@/lib/api";
+import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { Incident } from "@/lib/types";
 import { severityBadgeClass, statusBadgeClass } from "@/lib/utils";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -95,27 +95,30 @@ export default function ReportsPage() {
             <Printer className="h-3.5 w-3.5" />
             Print / Save PDF
           </button>
-          <a
-            href={getExportUrl("markdown")}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200"
+          <button
+            type="button"
+            onClick={() => void downloadWithAuth("/api/reports/export?format=markdown", "threatscope-executive-report.md")}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200 cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5 text-sky-400" />
             Markdown Brief
-          </a>
-          <a
-            href={getExportUrl("csv")}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200"
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadWithAuth("/api/reports/export?format=csv", "threatscope-events-export.csv")}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200 cursor-pointer"
           >
             <Table2 className="h-3.5 w-3.5 text-emerald-400" />
             Events CSV
-          </a>
-          <a
-            href={getExportUrl("json")}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200"
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadWithAuth("/api/reports/export?format=json", "threatscope-security-report.json")}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-4 py-2 text-xs font-semibold text-slate-200 cursor-pointer"
           >
             <FileJson className="h-3.5 w-3.5 text-amber-400" />
             JSON Bundle
-          </a>
+          </button>
         </div>
       </div>
 

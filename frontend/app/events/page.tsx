@@ -13,7 +13,7 @@ import {
   Download,
   Lock,
 } from "lucide-react";
-import { apiFetch, getExportUrl } from "@/lib/api";
+import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { SecurityEvent } from "@/lib/types";
 import {
@@ -202,13 +202,14 @@ export default function EventsPage() {
             countdownSec={countdownSec}
             onSyncNow={triggerSync}
           />
-          <a
-            href={getExportUrl("csv")}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-3.5 py-2 text-xs text-slate-200 transition-colors"
+          <button
+            type="button"
+            onClick={() => downloadWithAuth("/api/reports/export?format=csv", "threatscope-events-export.csv").catch((err) => setError((err as Error).message))}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-3.5 py-2 text-xs text-slate-200 transition-colors cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
-          </a>
+          </button>
           {canMutate ? (
             <>
               <button

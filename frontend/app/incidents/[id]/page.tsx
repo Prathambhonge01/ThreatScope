@@ -13,7 +13,7 @@ import {
   ExternalLink,
   Save,
 } from "lucide-react";
-import { apiFetch, getApiUrl } from "@/lib/api";
+import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import {
@@ -150,13 +150,14 @@ export default function IncidentDetailPage() {
             countdownSec={countdownSec}
             onSyncNow={triggerSync}
           />
-          <a
-            href={getApiUrl(`/api/incidents/${incidentId}/report`)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-3.5 py-2 text-xs font-medium text-slate-200"
+          <button
+            type="button"
+            onClick={() => downloadWithAuth(`/api/incidents/${incidentId}/report`, `${(inc?.incident_code || `inc-${incidentId}`).toLowerCase()}-report.md`).catch((err) => setError((err as Error).message))}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:border-[#334155] px-3.5 py-2 text-xs font-medium text-slate-200 cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" />
             Export Report (.md)
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => window.print()}

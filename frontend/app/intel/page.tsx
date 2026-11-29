@@ -76,8 +76,29 @@ function IntelContent() {
   );
 
   useEffect(() => {
-    inspect(initialIp);
-  }, [initialIp, inspect]);
+    let cancelled = false;
+    (async () => {
+      if (!initialIp.trim()) return;
+      try {
+        const res = await apiFetch<IPInspectionResponse>(
+          `/api/intel/ip/${encodeURIComponent(initialIp.trim())}`
+        );
+        if (!cancelled) {
+          setInspection(res);
+          setQueryIp(initialIp.trim());
+          setError(null);
+          void triggerSync();
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError((err as Error).message);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialIp, triggerSync]);
 
   const intel = inspection?.intel;
 

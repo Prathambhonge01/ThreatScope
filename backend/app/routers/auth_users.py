@@ -10,8 +10,10 @@ from ..auth import (
     rate_limit,
     record_audit,
     require_admin,
+    require_analyst,
     verify_password,
 )
+from ..config import get_settings
 from ..database import get_db
 from ..models import AuditLog, User
 from ..schemas import (
@@ -24,6 +26,15 @@ from ..schemas import (
 )
 
 router = APIRouter(tags=["Auth, Users & Audit"])
+
+
+@router.get("/api/auth/capabilities")
+def auth_capabilities():
+    settings = get_settings()
+    return {
+        "enable_demo_auth": settings.ENABLE_DEMO_AUTH,
+        "environment": settings.ENVIRONMENT,
+    }
 
 
 @router.post(
@@ -104,13 +115,23 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
-@router.post("/api/auth/demo-session", response_model=TokenResponse)
+@router.post(
+    "/api/auth/demo-session",
+    response_model=TokenResponse,
+    dependencies=[Depends(rate_limit("auth_demo", max_requests=25, window_seconds=60))],
+)
 def demo_session(
     role: str = Query(default="analyst", pattern="^(admin|analyst|viewer)$"),
     request: Request = None,
     db: Session = Depends(get_db),
 ):
-    """Issues a demo JWT for lab/portfolio inspection across RBAC roles."""
+    """Issues a demo JWT for lab/portfolio inspection across RBAC roles when enabled."""
+    settings = get_settings()
+    if not settings.ENABLE_DEMO_AUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo sessions are disabled in this environment.",
+        )
     user = db.query(User).filter(User.role == role, User.is_active.is_(True)).first()
     if not user:
         raise HTTPException(status_code=404, detail="Demo role account not found.")
@@ -136,9 +157,24 @@ def me(user: User = Depends(get_current_user)):
     return user
 
 
+@router.get("/api/users/responders")
+def list_responders(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Minimal active analyst/admin directory for alert and incident assignment."""
+    rows = (
+        db.query(User)
+        .filter(User.is_active.is_(True), User.role.in_(["admin", "analyst"]))
+        .order_by(User.full_name.asc())
+        .all()
+    )
+    return [{"id": u.id, "full_name": u.full_name, "role": u.role} for u in rows]
+
+
 @router.get("/api/users", response_model=list[UserOut])
 def list_users(
-    user: User = Depends(get_current_user),
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     return db.query(User).order_by(User.id.asc()).all()
@@ -224,7 +260,7 @@ def update_user(
 def list_audit_logs(
     limit: int = Query(default=100, ge=1, le=500),
     action: Optional[str] = None,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_analyst),
     db: Session = Depends(get_db),
 ):
     q = db.query(AuditLog)

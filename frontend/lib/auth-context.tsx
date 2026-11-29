@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import { apiFetch, getStoredToken, setStoredToken } from "./api";
 import { User, UserRole } from "./types";
 
@@ -28,30 +28,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isDemoSession, setIsDemoSession] = useState(false);
 
-  const bootstrapAuth = useCallback(async () => {
-    setLoading(true);
-    try {
-      const existingToken = getStoredToken();
-      if (existingToken) {
-        const me = await apiFetch<User>("/api/auth/me");
-        setUser(me);
-        setIsDemoSession(localStorage.getItem("threatscope_demo_mode") === "1");
-      } else {
-        setUser(null);
-      }
-    } catch {
-      setStoredToken(null);
-      localStorage.removeItem("threatscope_demo_mode");
-      setUser(null);
-      setIsDemoSession(false);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    bootstrapAuth();
-  }, [bootstrapAuth]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const existingToken = getStoredToken();
+        if (existingToken) {
+          const me = await apiFetch<User>("/api/auth/me");
+          if (!cancelled) {
+            setUser(me);
+            setIsDemoSession(localStorage.getItem("threatscope_demo_mode") === "1");
+          }
+        } else if (!cancelled) {
+          setUser(null);
+        }
+      } catch {
+        setStoredToken(null);
+        localStorage.removeItem("threatscope_demo_mode");
+        if (!cancelled) {
+          setUser(null);
+          setIsDemoSession(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const login = async (email: string, password: string, expectedRole?: UserRole) => {
     const res = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {

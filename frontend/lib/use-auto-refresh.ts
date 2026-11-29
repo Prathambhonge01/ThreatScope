@@ -47,8 +47,11 @@ export function useAutoRefresh(
   const [countdownSec, setCountdownSec] = useState<number>(Math.round(defaultIntervalMs / 1000));
 
   const fetchRef = useRef(fetchFn);
-  fetchRef.current = fetchFn;
   const inFlightRef = useRef(false);
+
+  useEffect(() => {
+    fetchRef.current = fetchFn;
+  }, [fetchFn]);
 
   const runFetch = useCallback(async () => {
     if (inFlightRef.current || !enabled) return;
@@ -92,7 +95,9 @@ export function useAutoRefresh(
   // Initial fetch + automatic interval timer + visibility focus refresh
   useEffect(() => {
     if (!enabled) return;
-    void runFetch();
+    const initTimer = setTimeout(() => {
+      void runFetch();
+    }, 0);
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -102,13 +107,13 @@ export function useAutoRefresh(
     document.addEventListener("visibilitychange", onVisibility);
 
     if (intervalMs <= 0) {
-      setCountdownSec(0);
-      return () => document.removeEventListener("visibilitychange", onVisibility);
+      return () => {
+        clearTimeout(initTimer);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
     }
 
     const totalSec = Math.max(1, Math.round(intervalMs / 1000));
-    setCountdownSec(totalSec);
-
     const ticker = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       setCountdownSec((prev) => {
@@ -121,6 +126,7 @@ export function useAutoRefresh(
     }, 1000);
 
     return () => {
+      clearTimeout(initTimer);
       clearInterval(ticker);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -144,8 +150,7 @@ export function useAutoRefresh(
     setIntervalMs,
     isSyncing,
     lastSyncedAt,
-    countdownSec,
+    countdownSec: intervalMs <= 0 ? 0 : countdownSec,
     triggerSync: runFetch,
   };
 }
-

@@ -10,7 +10,7 @@ import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { AutoSyncBar, RoleBadge } from "@/components/Motion";
 
 export default function AdminPage() {
-  const { isAdmin, user: currentUser } = useAuth();
+  const { isAdmin, canMutate, user: currentUser } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [rules, setRules] = useState<DetectionRule[]>([]);
   const [audits, setAudits] = useState<AuditLog[]>([]);
@@ -24,9 +24,9 @@ export default function AdminPage() {
   const loadData = useCallback(async () => {
     try {
       const [u, r, a] = await Promise.all([
-        apiFetch<User[]>("/api/users"),
+        isAdmin ? apiFetch<User[]>("/api/users") : Promise.resolve([]),
         apiFetch<DetectionRule[]>("/api/rules"),
-        apiFetch<AuditLog[]>("/api/audit-logs?limit=80"),
+        canMutate ? apiFetch<AuditLog[]>("/api/audit-logs?limit=80") : Promise.resolve([]),
       ]);
       setUsers(u);
       setRules(r);
@@ -35,7 +35,7 @@ export default function AdminPage() {
     } catch (err) {
       setError((err as Error).message);
     }
-  }, []);
+  }, [isAdmin, canMutate]);
 
   const {
     intervalMs,

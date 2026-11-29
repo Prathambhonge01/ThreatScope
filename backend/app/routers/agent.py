@@ -25,7 +25,10 @@ router = APIRouter(tags=["AI Analyst & Detection Rules"])
 
 
 @router.get("/api/rules", response_model=list[DetectionRuleOut])
-def list_rules(db: Session = Depends(get_db)):
+def list_rules(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     return db.query(DetectionRule).order_by(DetectionRule.id.asc()).all()
 
 
@@ -72,7 +75,10 @@ def update_rule(
 
 
 @router.get("/api/agent/status")
-async def get_agent_status(db: Session = Depends(get_db)):
+async def get_agent_status(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     status_info = await check_ai_engine_status()
     status_info["total_runs"] = db.query(AgentRun).count()
     status_info["approved_runs"] = db.query(AgentRun).filter(AgentRun.status == "approved").count()
@@ -132,7 +138,11 @@ def list_agent_runs(
 
 
 @router.get("/api/agent/runs/{run_id}/report")
-def export_agent_run_report(run_id: int, db: Session = Depends(get_db)):
+def export_agent_run_report(
+    run_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     run = db.query(AgentRun).filter(AgentRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Agent run not found.")

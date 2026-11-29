@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import {
-  ShieldAlert,
   Zap,
   ArrowUpRight,
   Flame,

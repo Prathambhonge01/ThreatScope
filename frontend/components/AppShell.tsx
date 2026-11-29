@@ -19,7 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { apiFetch, WS_BASE } from "@/lib/api";
+import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DashboardOverview, UserRole } from "@/lib/types";
 import { RoleBadge } from "@/components/Motion";
@@ -78,7 +78,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
     const connect = () => {
       try {
-        ws = new WebSocket(`${WS_BASE}/ws/feed`);
+        const token = getStoredToken();
+        if (!token) {
+          setWsConnected(false);
+          return;
+        }
+        ws = new WebSocket(`${WS_BASE}/ws/feed?token=${encodeURIComponent(token)}`);
         ws.onopen = () => setWsConnected(true);
         ws.onclose = () => {
           setWsConnected(false);

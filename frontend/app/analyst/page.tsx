@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Lock,
 } from "lucide-react";
-import { apiFetch, getApiUrl } from "@/lib/api";
+import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { AgentRun, AlertItem, Incident, SecurityEvent } from "@/lib/types";
 import { formatRelativeTime, severityBadgeClass, statusBadgeClass } from "@/lib/utils";
@@ -376,13 +376,14 @@ export default function AnalystWorkspacePage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={getApiUrl(`/api/agent/runs/${selectedRun.id}/report`)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:bg-[#172033] px-3 py-1.5 text-xs font-medium text-slate-200"
+                  <button
+                    type="button"
+                    onClick={() => downloadWithAuth(`/api/agent/runs/${selectedRun.id}/report`, `threatscope-analyst-run-${selectedRun.id}.md`).catch((err) => setError((err as Error).message))}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] hover:bg-[#172033] px-3 py-1.5 text-xs font-medium text-slate-200 cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export Report (.md)
-                  </a>
+                  </button>
 
                   {canMutate && selectedRun.status === "needs_review" && (
                     <>

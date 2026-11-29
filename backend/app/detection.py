@@ -1,3 +1,4 @@
+import ipaddress
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -103,21 +104,48 @@ async def sync_live_threat_feeds() -> dict[str, Any]:
     }
 
 
+def is_public_routable_ip(ip_address: str) -> bool:
+    """Returns True only if ip_address is a valid global/public IP (blocks SSRF to RFC1918/link-local/loopback)."""
+    try:
+        ip_obj = ipaddress.ip_address(ip_address.strip())
+    except ValueError:
+        return False
+    return not (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
 async def _resolve_real_geo(ip_address: str) -> dict[str, Any]:
-    if ip_address.startswith(("10.", "192.168.", "127.")):
+    if not is_public_routable_ip(ip_address):
         return {
-            "country": "Internal Network",
+            "country": "Internal / Reserved Network",
             "country_code": "INT",
-            "city": "Corporate LAN",
+            "city": "Non-Routable Scope",
             "latitude": 0.0,
             "longitude": 0.0,
-            "isp": "Private RFC1918 Network",
+            "isp": "Private / Reserved IP Space",
             "asn": "AS64512",
         }
 
     cache = load_geo_cache()
     if ip_address in cache:
         return cache[ip_address]
+
+    if not settings.ENABLE_EXTERNAL_ENRICHMENT:
+        return {
+            "country": "Unknown",
+            "country_code": "XX",
+            "city": "Unknown",
+            "latitude": 0.0,
+            "longitude": 0.0,
+            "isp": "External Lookup Disabled",
+            "asn": "AS0000",
+        }
 
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
@@ -224,7 +252,13 @@ async def enrich_ip_intelligence(
         feed_info["tags"] = list(set(feed_info["tags"] + ["observed-bruteforce"]))
         feed_info["abuse_reports"] = max(feed_info["abuse_reports"], observed_failures)
 
-    if enrich_external and settings.ABUSEIPDB_API_KEY and not ip_address.startswith(("10.", "192.168.", "127.")):
+    allow_external = (
+        enrich_external
+        and settings.ENABLE_EXTERNAL_ENRICHMENT
+        and is_public_routable_ip(ip_address)
+    )
+
+    if allow_external and settings.ABUSEIPDB_API_KEY:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.get(
@@ -246,7 +280,7 @@ async def enrich_ip_intelligence(
         except Exception:
             pass
 
-    if enrich_external and settings.OTX_API_KEY and not ip_address.startswith(("10.", "192.168.", "127.")):
+    if allow_external and settings.OTX_API_KEY:
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.get(

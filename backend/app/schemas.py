@@ -1,6 +1,18 @@
+import ipaddress
 from datetime import datetime
 from typing import Any, Literal, Optional
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+
+def _validate_ip_string(value: str, allow_empty: bool = False) -> str:
+    cleaned = value.strip()
+    if allow_empty and not cleaned:
+        return ""
+    try:
+        parsed = ipaddress.ip_address(cleaned)
+        return str(parsed)
+    except ValueError as exc:
+        raise ValueError(f"Invalid IPv4/IPv6 address: '{value}'") from exc
 
 
 class UserCreate(BaseModel):
@@ -61,6 +73,11 @@ class EventIngestRequest(BaseModel):
     description: str = ""
     raw_payload: Optional[dict[str, Any]] = None
 
+    @field_validator("source_ip", "destination_ip")
+    @classmethod
+    def validate_event_ips(cls, v: str) -> str:
+        return _validate_ip_string(v, allow_empty=False)
+
 
 class LogImportRequest(BaseModel):
     format: Literal["auto", "json", "csv", "syslog", "windows"] = "auto"
@@ -119,6 +136,11 @@ class IPLookupRequest(BaseModel):
     ip_address: str = Field(min_length=3, max_length=64)
     enrich_external: bool = True
 
+    @field_validator("ip_address")
+    @classmethod
+    def validate_lookup_ip(cls, v: str) -> str:
+        return _validate_ip_string(v, allow_empty=False)
+
 
 class IPIntelligenceOut(BaseModel):
     id: int
@@ -171,6 +193,11 @@ class IncidentCreate(BaseModel):
     source_ip: str = ""
     assignee_name: str = "Unassigned"
     affected_assets: list[str] = Field(default_factory=list)
+
+    @field_validator("source_ip")
+    @classmethod
+    def validate_incident_ip(cls, v: str) -> str:
+        return _validate_ip_string(v, allow_empty=True)
 
 
 class IncidentUpdate(BaseModel):

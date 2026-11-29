@@ -13,7 +13,7 @@ import {
   Download,
   Lock,
 } from "lucide-react";
-import { apiFetch, getApiUrl } from "@/lib/api";
+import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { AgentRun, Incident } from "@/lib/types";
 import { severityBadgeClass, statusBadgeClass } from "@/lib/utils";
@@ -183,13 +183,14 @@ export const AnalystAgentPanel: React.FC<AnalystAgentPanelProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={getApiUrl(`/api/agent/runs/${latest.id}/report`)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#1e293b] bg-[#121a2a] hover:bg-[#172033] px-2.5 py-1.5 text-xs text-slate-200"
+              <button
+                type="button"
+                onClick={() => downloadWithAuth(`/api/agent/runs/${latest.id}/report`, `threatscope-analyst-run-${latest.id}.md`).catch((err) => setError((err as Error).message))}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#1e293b] bg-[#121a2a] hover:bg-[#172033] px-2.5 py-1.5 text-xs text-slate-200 cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 Report (.md)
-              </a>
+              </button>
 
               {canMutate && latest.status === "needs_review" && (
                 <>
