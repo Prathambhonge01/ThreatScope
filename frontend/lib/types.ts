@@ -231,3 +231,134 @@ export interface DashboardOverview {
   recent_agent_runs?: AgentRun[];
   top_malicious_ips: IPIntelligence[];
 }
+
+export interface MLFeatureImportance {
+  feature: string;
+  importance: number;
+  coefficient?: number;
+  direction: string;
+}
+
+export interface MLModelVersion {
+  id: number;
+  version_tag: string;
+  model_name: string;
+  model_family: string;
+  task_type: "supervised_binary" | "unsupervised_anomaly" | string;
+  status: string;
+  is_active: boolean;
+  scores_calibrated: boolean;
+  feature_schema?: string[] | null;
+  training_metadata?: {
+    dataset?: {
+      total_events: number;
+      positive_count: number;
+      negative_count: number;
+      label_sources: Record<string, number>;
+      excluded_leakage_columns: string[];
+      feature_count: number;
+    };
+    split?: {
+      strategy: string;
+      test_ratio: number;
+      train_count: number;
+      test_count: number;
+      train_positive: number;
+      test_positive: number;
+      train_max_timestamp: string;
+      test_min_timestamp: string;
+      chronological_no_future_leakage: boolean;
+    };
+    baseline_stats?: Record<string, { mean: number; std: number }>;
+  } | null;
+  metrics?: {
+    precision?: number;
+    recall?: number;
+    f1?: number;
+    accuracy?: number;
+    pr_auc?: number | null;
+    roc_auc?: number | null;
+    false_positive_rate?: number;
+    confusion_matrix?: { tn: number; fp: number; fn: number; tp: number };
+    test_support?: { total: number; positive: number; negative: number };
+    inference_latency_ms?: number;
+    batch_latency_ms?: number;
+    scores_calibrated: boolean;
+    anomaly_rate?: number;
+    flagged_count?: number;
+    reference_pr_auc?: number | null;
+    precision_at_threshold?: number;
+    recall_at_threshold?: number;
+    score_summary?: { min: number; p50: number; p90: number; max: number };
+    score_distribution?: Array<{ bucket: string; count: number }>;
+    calibration_note?: string;
+  } | null;
+  feature_importances?: MLFeatureImportance[] | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface MLPredictionAttribution {
+  feature: string;
+  value: number;
+  contribution: number;
+  abs_contribution: number;
+  direction: string;
+  method: string;
+}
+
+export interface MLPrediction {
+  id: number;
+  model_version_id: number;
+  event_id?: number | null;
+  model_name: string;
+  predicted_label: string;
+  threat_probability?: number | null;
+  anomaly_score?: number | null;
+  scores_calibrated: boolean;
+  confidence_band: string;
+  inference_latency_ms: number;
+  feature_values?: Record<string, number> | null;
+  top_attributions?: MLPredictionAttribution[] | null;
+  analyst_feedback?: string | null;
+  feedback_by?: string | null;
+  feedback_at?: string | null;
+  created_at: string;
+}
+
+export interface MLStatusResponse {
+  status: "ready" | "untrained";
+  feature_schema: string[];
+  excluded_leakage_columns: string[];
+  models: MLModelVersion[];
+  active_model: MLModelVersion | null;
+  anomaly_model: MLModelVersion | null;
+  monitoring: {
+    has_active_model: boolean;
+    active_model_name: string | null;
+    active_model_version: string | null;
+    has_anomaly_model: boolean;
+    total_predictions: number;
+    recent_window_count: number;
+    avg_inference_latency_ms: number | null;
+    feedback_summary: {
+      true_positive: number;
+      false_positive: number;
+      true_negative: number;
+      false_negative: number;
+      reviewed_total: number;
+      live_precision: number | null;
+      live_recall: number | null;
+      live_accuracy: number | null;
+    };
+    drift_status: string;
+    drift_features: Array<{
+      feature: string;
+      baseline_mean: number;
+      recent_mean: number;
+      z_shift: number;
+      status: string;
+    }>;
+  };
+  recent_predictions: MLPrediction[];
+}

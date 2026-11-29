@@ -29,6 +29,8 @@ import {
   Radio,
   Search,
   Sliders,
+  BrainCircuit,
+  BarChart3,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
@@ -48,6 +50,8 @@ const NAV_ITEMS = [
   { href: "/alerts", label: "Alerts", icon: Bell, group: "SECURITY OPERATIONS" },
   { href: "/incidents", label: "Incidents", icon: Flame, group: "SECURITY OPERATIONS" },
   { href: "/analyst", label: "AI SOC Analyst", icon: Bot, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
+  { href: "/ml", label: "ML Detection", icon: BrainCircuit, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
+  { href: "/ml-analytics", label: "Model Analytics", icon: BarChart3, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/intel", label: "Threat Intelligence", icon: Globe2, group: "THREAT INTELLIGENCE" },
   { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "ADMINISTRATION" },
   { href: "/rules", label: "Detection Rules", icon: Sliders, group: "ADMINISTRATION" },

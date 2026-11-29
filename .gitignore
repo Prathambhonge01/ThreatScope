@@ -5,6 +5,7 @@ backend/*.db
 backend/*.sqlite*
 backend/.env
 backend/.pytest_cache/
+backend/ml_artifacts/
 
 # Next.js / Node
 frontend/node_modules/

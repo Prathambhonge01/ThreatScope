@@ -312,3 +312,74 @@ class RetentionPolicyOut(BaseModel):
 class RetentionPolicyUpdate(BaseModel):
     retain_days: Optional[int] = Field(default=None, ge=1, le=3650)
     is_enabled: Optional[bool] = None
+
+
+class MLTrainRequest(BaseModel):
+    test_ratio: float = Field(default=0.25, ge=0.15, le=0.45)
+    random_state: int = Field(default=42, ge=0, le=99999)
+    contamination: float = Field(default=0.18, ge=0.02, le=0.45)
+    min_samples: int = Field(default=12, ge=8, le=1000)
+
+
+class MLModelVersionOut(BaseModel):
+    id: int
+    version_tag: str
+    model_name: str
+    model_family: str
+    task_type: str
+    status: str
+    is_active: bool
+    scores_calibrated: bool
+    feature_schema: Optional[list[str]] = None
+    training_metadata: Optional[dict[str, Any]] = None
+    metrics: Optional[dict[str, Any]] = None
+    feature_importances: Optional[list[dict[str, Any]]] = None
+    created_by: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MLPredictRequest(BaseModel):
+    event_id: Optional[int] = None
+    source_ip: str = "185.220.101.4"
+    event_type: str = "http_anomaly"
+    action: str = "alert"
+    status_code: Optional[int] = 403
+    bytes_transferred: int = Field(default=1024, ge=0)
+    failed_attempts_window: int = Field(default=1, ge=0)
+    event_count_window: int = Field(default=2, ge=0)
+    unique_endpoints_window: int = Field(default=1, ge=0)
+    endpoint: str = "/login"
+    user_agent: str = "Mozilla/5.0"
+    protocol: str = "HTTPS"
+    target_port: Optional[int] = 443
+    timestamp: Optional[datetime] = None
+    ip_reputation_score: float = Field(default=0.0, ge=0.0, le=100.0)
+    is_malicious_feed: int = Field(default=0, ge=0, le=1)
+    model_version_id: Optional[int] = None
+
+
+class MLPredictionOut(BaseModel):
+    id: int
+    model_version_id: int
+    event_id: Optional[int] = None
+    model_name: str
+    predicted_label: str
+    threat_probability: Optional[float] = None
+    anomaly_score: Optional[float] = None
+    scores_calibrated: bool
+    confidence_band: str
+    inference_latency_ms: float
+    feature_values: Optional[dict[str, Any]] = None
+    top_attributions: Optional[list[dict[str, Any]]] = None
+    analyst_feedback: Optional[str] = None
+    feedback_by: Optional[str] = None
+    feedback_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MLFeedbackRequest(BaseModel):
+    feedback: Literal["true_positive", "false_positive", "true_negative", "false_negative"]

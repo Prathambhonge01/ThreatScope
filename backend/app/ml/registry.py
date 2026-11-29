@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import joblib
+from sqlalchemy.orm import Session
+
+from ..models import MLModelVersion
+
+
+def get_artifact_dir() -> Path:
+    custom = os.getenv("ML_ARTIFACT_DIR")
+    if custom:
+        path = Path(custom)
+    elif os.getenv("VERCEL"):
+        path = Path("/tmp/threatscope_ml_artifacts")
+    else:
+        path = Path(__file__).resolve().parents[2] / "ml_artifacts"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def save_model_bundle(version_tag: str, bundle: dict[str, Any]) -> str:
+    artifact_dir = get_artifact_dir()
+    target = artifact_dir / f"{version_tag}.joblib"
+    joblib.dump(bundle, target)
+    return str(target)
+
+
+def load_model_bundle(artifact_path: str) -> dict[str, Any]:
+    path = Path(artifact_path)
+    if not path.exists():
+        raise FileNotFoundError(f"ML model artifact not found at '{artifact_path}'. Retrain models to regenerate.")
+    return joblib.load(path)
+
+
+def list_model_versions(db: Session) -> list[MLModelVersion]:
+    return db.query(MLModelVersion).order_by(MLModelVersion.created_at.desc(), MLModelVersion.id.desc()).all()
+
+
+def get_active_supervised_model(db: Session) -> MLModelVersion | None:
+    return (
+        db.query(MLModelVersion)
+        .filter(
+            MLModelVersion.task_type == "supervised_binary",
+            MLModelVersion.is_active.is_(True),
+        )
+        .order_by(MLModelVersion.id.desc())
+        .first()
+    )
+
+
+def get_latest_anomaly_model(db: Session) -> MLModelVersion | None:
+    return (
+        db.query(MLModelVersion)
+        .filter(MLModelVersion.task_type == "unsupervised_anomaly")
+        .order_by(MLModelVersion.id.desc())
+        .first()
+    )
+
+
+def activate_model_version(db: Session, version_id: int) -> MLModelVersion:
+    target = db.query(MLModelVersion).filter(MLModelVersion.id == version_id).first()
+    if not target:
+        raise ValueError(f"Model version {version_id} not found")
+    if target.task_type != "supervised_binary":
+        raise ValueError("Only supervised binary classifiers can be promoted as the primary active detector.")
+
+    siblings = db.query(MLModelVersion).filter(MLModelVersion.task_type == "supervised_binary").all()
+    for row in siblings:
+        row.is_active = row.id == target.id
+    db.commit()
+    db.refresh(target)
+    return target
+

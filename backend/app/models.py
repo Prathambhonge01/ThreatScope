@@ -211,3 +211,44 @@ class DataRetentionPolicy(Base):
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class MLModelVersion(Base):
+    __tablename__ = "ml_model_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    version_tag: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    model_name: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    model_family: Mapped[str] = mapped_column(String(64), nullable=False)  # logistic_regression | random_forest | isolation_forest
+    task_type: Mapped[str] = mapped_column(String(32), default="supervised_binary", nullable=False)  # supervised_binary | unsupervised_anomaly
+    status: Mapped[str] = mapped_column(String(32), default="trained", index=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    scores_calibrated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    artifact_path: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    feature_schema: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    training_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    metrics: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    feature_importances: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255), default="system", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class MLPredictionLog(Base):
+    __tablename__ = "ml_prediction_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    model_version_id: Mapped[int] = mapped_column(ForeignKey("ml_model_versions.id"), index=True, nullable=False)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("security_events.id"), index=True, nullable=True)
+    model_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    predicted_label: Mapped[str] = mapped_column(String(32), nullable=False)  # threat | benign | anomaly | normal
+    threat_probability: Mapped[float | None] = mapped_column(Float, nullable=True)
+    anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    scores_calibrated: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    confidence_band: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    inference_latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    feature_values: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    top_attributions: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    analyst_feedback: Mapped[str | None] = mapped_column(String(32), nullable=True)  # true_positive | false_positive | true_negative | false_negative
+    feedback_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
