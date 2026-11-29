@@ -134,6 +134,16 @@ export interface Incident {
   updated_at: string;
 }
 
+export interface SOCRunbook {
+  id: string;
+  title: string;
+  category: string;
+  mitre_techniques: string[];
+  relevance_score?: number;
+  steps: string[];
+  verification_checks?: string[];
+}
+
 export interface AgentRun {
   id: number;
   target_type: "alert" | "incident" | "event" | "ip";
@@ -142,7 +152,7 @@ export interface AgentRun {
   status: "needs_review" | "approved" | "dismissed";
   summary: string;
   evidence_refs?: Array<{ type: string; id: number; label: string }> | null;
-  tool_calls?: Array<{ tool: string; args: Record<string, unknown>; result_summary: string }> | null;
+  tool_calls?: Array<{ tool: string; args: Record<string, unknown>; result_summary: string; ts?: string }> | null;
   recommendations?: string[] | null;
   draft_incident?: {
     title?: string;
@@ -154,6 +164,32 @@ export interface AgentRun {
       score: number;
       level: Severity;
       factors: string[];
+    };
+    mitre_mappings?: Array<{
+      technique_id: string;
+      tactic: string;
+      name: string;
+      evidence_basis: string;
+    }>;
+    matched_runbooks?: SOCRunbook[];
+    ml_assessment?: {
+      status: string;
+      model_name?: string | null;
+      predicted_label?: string | null;
+      threat_probability?: number | null;
+      anomaly_score?: number | null;
+      scores_calibrated?: boolean;
+    };
+    security_guardrails?: {
+      injection_detected: boolean;
+      flagged_fields: string[];
+      tool_policy: string;
+    };
+    analyst_feedback?: {
+      rating: "helpful" | "partially_accurate" | "inaccurate";
+      notes?: string;
+      reviewer: string;
+      reviewed_at: string;
     };
   } | null;
   model_used: string;

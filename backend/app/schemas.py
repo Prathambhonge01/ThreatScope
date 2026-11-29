@@ -383,3 +383,8 @@ class MLPredictionOut(BaseModel):
 
 class MLFeedbackRequest(BaseModel):
     feedback: Literal["true_positive", "false_positive", "true_negative", "false_negative"]
+
+
+class AgentFeedbackRequest(BaseModel):
+    rating: Literal["helpful", "partially_accurate", "inaccurate"]
+    notes: str = Field(default="", max_length=500)

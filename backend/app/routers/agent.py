@@ -1,8 +1,11 @@
+import asyncio
+import json
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from ..agent import (
     build_agent_markdown_report,
@@ -10,15 +13,17 @@ from ..agent import (
     run_ai_analyst_investigation,
 )
 from ..auth import get_current_user, rate_limit, record_audit, require_admin, require_analyst
-from ..database import get_db
+from ..database import SessionLocal, get_db
 from ..models import AgentRun, DetectionRule, Incident, IncidentEvent, SecurityEvent, User
 from ..schemas import (
+    AgentFeedbackRequest,
     AgentInvestigateRequest,
     AgentRunOut,
     DetectionRuleOut,
     DetectionRuleUpdate,
     IncidentOut,
 )
+from ..services.runbooks import SOC_RUNBOOKS
 from ..ws import ws_manager
 
 router = APIRouter(tags=["AI Analyst & Detection Rules"])
@@ -110,6 +115,11 @@ async def get_agent_status(
     return status_info
 
 
+@router.get("/api/agent/runbooks")
+def list_soc_runbooks(user: User = Depends(get_current_user)):
+    return SOC_RUNBOOKS
+
+
 @router.post(
     "/api/agent/investigate",
     response_model=AgentRunOut,
@@ -131,7 +141,9 @@ async def investigate_with_agent(
             target_ip=payload.target_ip,
         )
     except ValueError as err:
-        raise HTTPException(status_code=404, detail=str(err))
+        msg = str(err)
+        code = 404 if "not found" in msg.lower() else 400
+        raise HTTPException(status_code=code, detail=msg)
 
     record_audit(
         db,
@@ -141,6 +153,109 @@ async def investigate_with_agent(
         resource_type=payload.target_type,
         resource_id=payload.target_ip or str(payload.target_id),
         details=f"Ran AI Security Analyst ({run.model_used}, {len(run.tool_calls or [])} tools, {run.latency_ms}ms).",
+        request=request,
+    )
+    return run
+
+
+@router.post(
+    "/api/agent/investigate/stream",
+    dependencies=[Depends(rate_limit("ai_analyst", max_requests=20, window_seconds=60))],
+)
+async def investigate_with_agent_stream(
+    payload: AgentInvestigateRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+):
+    queue: asyncio.Queue[Optional[dict]] = asyncio.Queue()
+
+    async def on_progress(event: dict):
+        await queue.put(event)
+
+    async def worker():
+        with SessionLocal() as stream_db:
+            try:
+                run = await run_ai_analyst_investigation(
+                    db=stream_db,
+                    target_type=payload.target_type,
+                    target_id=payload.target_id,
+                    actor_email=user.email,
+                    analyst_question=payload.analyst_question,
+                    target_ip=payload.target_ip,
+                    on_progress=on_progress,
+                )
+                record_audit(
+                    stream_db,
+                    actor_email=user.email,
+                    actor_role=user.role,
+                    action="AGENT_INVESTIGATE_STREAM",
+                    resource_type=payload.target_type,
+                    resource_id=payload.target_ip or str(payload.target_id),
+                    details=f"Streamed AI Security Analyst ({run.model_used}, {len(run.tool_calls or [])} tools).",
+                    request=request,
+                )
+                await queue.put(
+                    {
+                        "type": "complete",
+                        "run": AgentRunOut.model_validate(run).model_dump(mode="json"),
+                    }
+                )
+            except Exception as exc:
+                await queue.put({"type": "error", "detail": str(exc)})
+            finally:
+                await queue.put(None)
+
+    async def event_stream():
+        task = asyncio.create_task(worker())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                yield f"data: {json.dumps(item)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/api/agent/runs/{run_id}/feedback", response_model=AgentRunOut)
+def submit_agent_feedback(
+    run_id: int,
+    payload: AgentFeedbackRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    run = db.query(AgentRun).filter(AgentRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Agent run not found.")
+
+    draft = dict(run.draft_incident or {})
+    draft["analyst_feedback"] = {
+        "rating": payload.rating,
+        "notes": payload.notes.strip(),
+        "reviewer": user.email,
+        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    run.draft_incident = draft
+    flag_modified(run, "draft_incident")
+    db.commit()
+    db.refresh(run)
+
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AGENT_FEEDBACK",
+        resource_type="agent_run",
+        resource_id=str(run.id),
+        details=f"Rated AI Analyst Run #{run.id} as '{payload.rating}'.",
         request=request,
     )
     return run

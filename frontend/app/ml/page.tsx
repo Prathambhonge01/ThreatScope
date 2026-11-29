@@ -26,7 +26,6 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { AppShell } from "@/components/AppShell";
 import { AutoSyncBar } from "@/components/Motion";
 import { SocCard, EmptyState, ErrorBanner, SkeletonBlock } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -202,8 +201,7 @@ export default function MLDetectionPage() {
   }));
 
   return (
-    <AppShell>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <PageHeader
           eyebrow="Machine Learning Engine"
           title="ML Threat Detection"
@@ -697,6 +695,5 @@ export default function MLDetectionPage() {
           </>
         )}
       </div>
-    </AppShell>
   );
 }

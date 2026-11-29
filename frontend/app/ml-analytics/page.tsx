@@ -23,7 +23,6 @@ import {
   ResponsiveContainer,
   Legend,
 } from "recharts";
-import { AppShell } from "@/components/AppShell";
 import { AutoSyncBar } from "@/components/Motion";
 import { SocCard, EmptyState, ErrorBanner, SkeletonBlock } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -124,8 +123,7 @@ export default function MLAnalyticsPage() {
   const splitInfo = active?.training_metadata?.split;
 
   return (
-    <AppShell>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <PageHeader
           eyebrow="Evaluation & Telemetry Monitoring"
           title="ML Model Analytics & Drift"
@@ -475,6 +473,5 @@ export default function MLAnalyticsPage() {
           </>
         )}
       </div>
-    </AppShell>
   );
 }
