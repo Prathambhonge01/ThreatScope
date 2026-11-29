@@ -4,13 +4,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import case, func
+from sqlalchemy import case, func, text
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, rate_limit, record_audit, require_analyst
+from ..celery_app import get_celery_worker_status
 from ..config import get_settings
 from ..database import get_db
-from ..models import Alert, AgentRun, DataRetentionPolicy, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
+from ..models import Alert, AgentRun, DataRetentionPolicy, DetectionRule, IPIntelligence, Incident, MLModelVersion, MLTrainingJob, SecurityEvent, User
 from ..schemas import (
     AgentRunOut,
     AlertOut,
@@ -663,12 +664,62 @@ def system_health_metrics(
     policies = db.query(DataRetentionPolicy).order_by(DataRetentionPolicy.resource_type.asc()).all()
 
     redis_status = _cached_redis_status()
+    celery_status = get_celery_worker_status(redis_status)
+
+    db_status = "healthy"
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "unavailable"
+
+    active_ml = (
+        db.query(MLModelVersion)
+        .filter(MLModelVersion.task_type == "supervised_binary", MLModelVersion.is_active.is_(True))
+        .first()
+    )
+    job_rows = (
+        db.query(MLTrainingJob.status, func.count(MLTrainingJob.id))
+        .group_by(MLTrainingJob.status)
+        .all()
+    )
+    job_queues = {st: int(cnt) for st, cnt in job_rows}
+
+    if settings.OLLAMA_BASE_URL:
+        ai_provider_status = "healthy"
+        ai_provider_detail = f"Ollama ({settings.OLLAMA_MODEL})"
+    elif settings.OPENAI_API_KEY and settings.ALLOW_EXTERNAL_AI_PROVIDERS:
+        ai_provider_status = "healthy"
+        ai_provider_detail = "OpenAI (gpt-4o-mini)"
+    else:
+        ai_provider_status = "healthy"
+        ai_provider_detail = "Deterministic Evidence Engine"
+
+    redis_component_status = (
+        "healthy" if redis_status == "connected" else ("unknown" if redis_status == "not_configured" else "unavailable")
+    )
+    ml_component_status = "healthy" if active_ml is not None else "degraded"
+
+    overall_status = (
+        "unavailable"
+        if db_status == "unavailable"
+        else ("healthy" if redis_component_status == "healthy" and ml_component_status == "healthy" else "degraded")
+    )
 
     return {
-        "status": "operational",
+        "status": overall_status,
         "database_driver": "postgresql" if "postgres" in settings.DATABASE_URL else "sqlite",
         "redis_status": redis_status,
         "websocket_clients": len(ws_manager.active_connections),
+        "components": {
+            "api": {"status": "healthy", "detail": f"v{settings.VERSION}"},
+            "database": {"status": db_status, "detail": "postgresql" if "postgres" in settings.DATABASE_URL else "sqlite"},
+            "redis": {"status": redis_component_status, "detail": redis_status},
+            "celery_worker": {"status": celery_status, "detail": "background worker inspect"},
+            "websockets": {"status": "healthy", "detail": f"{len(ws_manager.active_connections)}/{settings.MAX_WS_CONNECTIONS}"},
+            "ai_provider": {"status": ai_provider_status, "detail": ai_provider_detail},
+            "ml_pipeline": {"status": ml_component_status, "detail": active_ml.version_tag if active_ml else "untrained"},
+        },
+        "job_queues": job_queues,
         "totals": {
             "events": db.query(SecurityEvent).count(),
             "alerts": db.query(Alert).count(),

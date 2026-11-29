@@ -2,6 +2,7 @@ import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models import (
@@ -266,6 +267,27 @@ async def analyze_and_ingest_event(
             "intel": intel,
             "deduplicated": False,
         }
+    except IntegrityError:
+        db.rollback()
+        if idempotency_key:
+            existing = (
+                db.query(SecurityEvent)
+                .filter(SecurityEvent.idempotency_key == idempotency_key)
+                .first()
+            )
+            if existing:
+                logger.info(
+                    "Concurrent duplicate event resolved via idempotency_key",
+                    extra={"event_uid": existing.event_uid, "source_ip": existing.source_ip},
+                )
+                return {
+                    "event": existing,
+                    "alert": None,
+                    "incident": None,
+                    "intel": None,
+                    "deduplicated": True,
+                }
+        raise
     except Exception:
         db.rollback()
         raise

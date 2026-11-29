@@ -2,6 +2,18 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.5] — 2026-11-29 (Phase 5: Backend and Database Reliability)
+
+### Added
+- `TRANSIENT_ERRORS` (`ConnectionError`, `TimeoutError`, `OSError`) and `classify_task_error()` in `backend/app/celery_app.py`, alongside `worker_ping_task`, `train_ml_pipeline_task`, `apply_retention_task`, and TTL-cached `get_celery_worker_status()`.
+- Multi-component `GET /api/system/health` diagnostics in `backend/app/routers/telemetry.py` with live `SELECT 1` database probe, `celery_worker` status, `components` matrix (`api`, `database`, `redis`, `celery_worker`, `websockets`, `ai_provider`, `ml_pipeline`), and `job_queues` counts from `MLTrainingJob`.
+- 7-column **Platform Component Health Matrix** card in `frontend/app/system-health/page.tsx`.
+- Phase 5 regression suite `backend/tests/test_phase5_reliability.py` (3 tests covering Celery error classification/registration, concurrent duplicate idempotency fallback, and multi-component system health).
+
+### Changed
+- `analyze_and_ingest_event()` in `backend/app/services/ingestion.py` now catches `IntegrityError`, rolls back, and resolves concurrent duplicate `idempotency_key` races cleanly to the existing `SecurityEvent` with `deduplicated=True`.
+- Celery worker configuration in `backend/app/celery_app.py` now enables `worker_cancel_long_running_tasks_on_connection_loss=True`, `task_soft_time_limit=240`, and `task_time_limit=300`.
+
 ## [3.0.0-alpha.4] — 2026-11-29 (Phase 4: AI SOC Analyst 3.0)
 ### AI Engineering & Safety
 - Upgraded `backend/app/services/ai_guardrails.py` with Unicode NFKC + invisible `Cf` character stripping, credential/JWT/API-key redaction (`redact_sensitive_data`), structural role-impersonation neutralization, `InvestigationBudget` tool/time limits, and `validate_structured_verification`.

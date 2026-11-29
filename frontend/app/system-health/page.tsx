@@ -16,6 +16,8 @@ interface SystemHealthResponse {
   database_driver: string;
   redis_status: string;
   websocket_clients: number;
+  components?: Record<string, { status: string; detail: string }>;
+  job_queues?: Record<string, number>;
   totals: {
     events: number;
     alerts: number;
@@ -102,6 +104,52 @@ export default function SystemHealthPage() {
 
       {health && (
         <>
+          {health.components && (
+            <SocCard className="p-5 space-y-3 animate-fade-up">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  Platform Component Health Matrix
+                </h2>
+                {health.job_queues && Object.keys(health.job_queues).length > 0 && (
+                  <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                    Jobs:{" "}
+                    {Object.entries(health.job_queues)
+                      .map(([k, v]) => `${k}=${v}`)
+                      .join(" · ")}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
+                {Object.entries(health.components).map(([key, comp]) => {
+                  const badge =
+                    comp.status === "healthy"
+                      ? "text-emerald-300 border-emerald-500/35 bg-emerald-500/10"
+                      : comp.status === "degraded"
+                      ? "text-amber-300 border-amber-500/35 bg-amber-500/10"
+                      : comp.status === "unavailable"
+                      ? "text-red-300 border-red-500/35 bg-red-500/10"
+                      : "text-slate-300 border-slate-600 bg-slate-800/40";
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-inset)] p-3 space-y-1"
+                    >
+                      <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">
+                        {key.replace("_", " ")}
+                      </div>
+                      <div className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${badge}`}>
+                        {comp.status}
+                      </div>
+                      <div className="text-[10px] font-mono text-[var(--text-secondary)] truncate" title={comp.detail}>
+                        {comp.detail}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </SocCard>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-up">
             <SocCard accent="emerald" className="p-4">
               <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">

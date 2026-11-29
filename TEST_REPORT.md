@@ -51,3 +51,14 @@
 - **Known Limitations**:
   - External OpenAI/Ollama token-usage telemetry was tested via structural contract and deterministic fallback paths; live external LLM calls were not executed in offline CI/unit runs.
 
+## Phase 5 — Backend and Database Reliability (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **33 passed, 0 failed, 0 skipped, 1 warning** (`39.88s`).
+  - Newly added (`tests/test_phase5_reliability.py`):
+    - `test_celery_error_classification_and_task_registration` — PASSED
+    - `test_concurrent_duplicate_idempotency_integrity_fallback` — PASSED
+    - `test_multicomponent_system_health_endpoint` — PASSED
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed cleanly.
+- **Known Limitations**:
+  - `get_celery_worker_status()` falls back to `unavailable`/`unknown` when Redis/Celery broker is not running in isolated offline test environments; live Celery worker ping under a running Redis broker was not executed in offline unit tests.
+
