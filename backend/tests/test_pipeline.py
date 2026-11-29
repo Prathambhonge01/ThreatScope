@@ -146,3 +146,44 @@ def test_idempotency_alert_dedup_evidence_and_false_positive_feedback():
         assert "active_collectors" in ov["kpis"]
         assert "ai_investigations" in ov["kpis"]
 
+        # Phase 5: Rule metrics + tuning + authorized containment verification
+        rules_res = client.get("/api/rules/metrics", headers=headers)
+        assert rules_res.status_code == 200
+        rules_list = rules_res.json()
+        assert len(rules_list) >= 7
+        first_rule = rules_list[0]
+        prev_ver = first_rule["version"]
+
+        tuned = client.patch(
+            f"/api/rules/{first_rule['id']}",
+            json={"threshold": first_rule["threshold"]},
+            headers=admin_headers,
+        )
+        assert tuned.status_code == 200
+        assert tuned.json()["version"] == prev_ver + 1
+
+        # Create a fresh open alert and verify authorized containment separation
+        contain_ip = f"203.0.113.{(int(run_tag[2:4], 16) % 200) + 10}"
+        c_ing = client.post(
+            "/api/events/ingest",
+            json={
+                "source_ip": contain_ip,
+                "event_type": "malware_callback",
+                "username": "svc_app",
+                "idempotency_key": f"idem-contain-{run_tag}",
+            },
+            headers=headers,
+        )
+        assert c_ing.status_code == 200
+        assert c_ing.json()["event"]["response_status"] == "pending_review"
+        c_alert_id = c_ing.json()["alert"]["id"]
+
+        contain_res = client.post(
+            f"/api/alerts/{c_alert_id}/contain",
+            json={"action": "verified_blocked", "notes": "Blocked at perimeter WAF"},
+            headers=headers,
+        )
+        assert contain_res.status_code == 200
+        assert contain_res.json()["response_status"] == "verified_blocked"
+        assert contain_res.json()["updated_events"] >= 1
+

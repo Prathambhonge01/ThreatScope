@@ -207,6 +207,11 @@ class AlertUpdate(BaseModel):
     false_positive: Optional[bool] = None
 
 
+class ContainmentActionRequest(BaseModel):
+    action: Literal["investigating", "contained", "verified_blocked"] = "verified_blocked"
+    notes: str = Field(default="", max_length=500)
+
+
 class IncidentCreate(BaseModel):
     title: str = Field(min_length=3, max_length=255)
     description: str = ""

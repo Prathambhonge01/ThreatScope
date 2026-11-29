@@ -28,6 +28,7 @@ import {
   Moon,
   Radio,
   Search,
+  Sliders,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
@@ -49,7 +50,8 @@ const NAV_ITEMS = [
   { href: "/analyst", label: "AI SOC Analyst", icon: Bot, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
   { href: "/intel", label: "Threat Intelligence", icon: Globe2, group: "THREAT INTELLIGENCE" },
   { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "ADMINISTRATION" },
-  { href: "/admin", label: "Users & Rules", icon: Users, group: "ADMINISTRATION" },
+  { href: "/rules", label: "Detection Rules", icon: Sliders, group: "ADMINISTRATION" },
+  { href: "/admin", label: "Users & Audit Logs", icon: Users, group: "ADMINISTRATION" },
   { href: "/settings", label: "Settings", icon: Settings, group: "ADMINISTRATION" },
 ];
 

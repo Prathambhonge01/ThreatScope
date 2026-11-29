@@ -32,6 +32,29 @@ def list_rules(
     return db.query(DetectionRule).order_by(DetectionRule.id.asc()).all()
 
 
+@router.get("/api/rules/metrics")
+def list_rule_metrics(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns versioned detection rule performance metrics calculated from recorded events and feedback."""
+    rules = db.query(DetectionRule).order_by(DetectionRule.id.asc()).all()
+    events = db.query(SecurityEvent).all()
+    metrics = []
+    for r in rules:
+        matched = [e for e in events if r.name.lower() in e.rule_triggered.lower()]
+        total_hits = max(int(r.hit_count or 0), len(matched))
+        fp = int(r.false_positive_count or 0)
+        precision = round(((total_hits - fp) / total_hits) * 100, 1) if total_hits > 0 else None
+        metrics.append({
+            **DetectionRuleOut.model_validate(r).model_dump(),
+            "observed_matches": len(matched),
+            "effective_hits": total_hits,
+            "precision_pct": precision,
+        })
+    return metrics
+
+
 @router.patch("/api/rules/{rule_id}", response_model=DetectionRuleOut)
 def update_rule(
     rule_id: int,

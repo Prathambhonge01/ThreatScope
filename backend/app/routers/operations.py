@@ -17,6 +17,7 @@ from ..models import (
 from ..schemas import (
     AlertOut,
     AlertUpdate,
+    ContainmentActionRequest,
     IncidentCreate,
     IncidentNoteCreate,
     IncidentOut,
@@ -99,6 +100,69 @@ async def update_alert(
         request=request,
     )
     return out
+
+
+@router.post("/api/alerts/{alert_id}/contain")
+async def verify_alert_containment(
+    alert_id: int,
+    payload: ContainmentActionRequest,
+    request: Request,
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    """Records an authorized containment / verified block action separating detection from response."""
+    alert = db.query(Alert).filter(Alert.id == alert_id).first()
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found.")
+
+    alert.status = "resolved" if payload.action == "verified_blocked" else "acknowledged"
+    alert.acknowledged_by = user.email
+
+    updated_events = 0
+    if alert.event_id:
+        ev = db.query(SecurityEvent).filter(SecurityEvent.id == alert.event_id).first()
+        if ev:
+            ev.response_status = payload.action
+            if payload.action == "verified_blocked":
+                ev.status = "blocked"
+            updated_events += 1
+
+    # Also update recent uncontained events from the same source IP linked to this alert rule
+    related_events = (
+        db.query(SecurityEvent)
+        .filter(
+            SecurityEvent.source_ip == alert.source_ip,
+            SecurityEvent.response_status == "pending_review",
+        )
+        .all()
+    )
+    for ev in related_events:
+        ev.response_status = payload.action
+        if payload.action == "verified_blocked":
+            ev.status = "blocked"
+        updated_events += 1
+
+    db.commit()
+    db.refresh(alert)
+
+    out = AlertOut.model_validate(alert)
+    await ws_manager.broadcast("alert_update", out.model_dump())
+
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="CONTAINMENT_VERIFIED_BLOCK" if payload.action == "verified_blocked" else "CONTAINMENT_UPDATED",
+        resource_type="alert",
+        resource_id=str(alert.id),
+        details=f"Verified containment '{payload.action}' for IP {alert.source_ip} across {updated_events} event(s). {payload.notes}".strip(),
+        request=request,
+    )
+    return {
+        "alert": out.model_dump(),
+        "response_status": payload.action,
+        "updated_events": updated_events,
+    }
 
 
 @router.get("/api/incidents", response_model=list[IncidentOut])
