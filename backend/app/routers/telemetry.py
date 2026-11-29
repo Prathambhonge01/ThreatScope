@@ -10,13 +10,7 @@ from sqlalchemy.orm import Session
 from ..auth import get_current_user, rate_limit, record_audit, require_analyst
 from ..config import get_settings
 from ..database import get_db
-from ..detection import (
-    analyze_and_ingest_event,
-    enrich_ip_intelligence,
-    sync_live_threat_feeds,
-)
-from ..models import Alert, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
-from ..normalization import parse_and_normalize_logs
+from ..models import Alert, DataRetentionPolicy, DetectionRule, IPIntelligence, Incident, SecurityEvent, User
 from ..schemas import (
     AlertOut,
     EventIngestRequest,
@@ -27,6 +21,10 @@ from ..schemas import (
     SecurityEventOut,
 )
 from ..seed import ingest_real_dataset_batch
+from ..services.enrichment import sync_live_threat_feeds
+from ..services.ingestion import analyze_and_ingest_event
+from ..services.intelligence import inspect_ip_with_correlations
+from ..services.normalization import parse_and_normalize_logs
 from ..ws import ws_manager
 
 router = APIRouter(tags=["Dashboard, Events & Threat Intel"])
@@ -66,7 +64,12 @@ def dashboard_overview(
         .count()
     )
     blocked_events_count = (
-        db.query(SecurityEvent).filter(SecurityEvent.status == "blocked").count()
+        db.query(SecurityEvent)
+        .filter(
+            (SecurityEvent.response_status == "verified_blocked")
+            | (SecurityEvent.status == "blocked")
+        )
+        .count()
     )
 
     avg_risk_row = db.query(func.avg(SecurityEvent.risk_score)).scalar()
@@ -233,7 +236,10 @@ async def ingest_event(
         db=db,
         source_ip=payload.source_ip,
         destination_ip=payload.destination_ip,
+        hostname=payload.hostname,
         source_system=payload.source_system,
+        data_origin=payload.data_origin,
+        idempotency_key=payload.idempotency_key,
         event_type=payload.event_type,
         username=payload.username,
         endpoint=payload.endpoint,
@@ -241,7 +247,8 @@ async def ingest_event(
         raw_payload=payload.raw_payload,
     )
     ev_data = SecurityEventOut.model_validate(result["event"]).model_dump()
-    await ws_manager.broadcast("security_event", ev_data)
+    if not result.get("deduplicated"):
+        await ws_manager.broadcast("security_event", ev_data)
 
     alert_data = None
     if result["alert"]:
@@ -257,14 +264,19 @@ async def ingest_event(
         db,
         actor_email=user.email,
         actor_role=user.role,
-        action="EVENT_INGEST",
+        action="EVENT_INGEST_DEDUP" if result.get("deduplicated") else "EVENT_INGEST",
         resource_type="security_event",
-        resource_id=str(result["event"].id),
-        details=f"Ingested {payload.event_type} from {payload.source_ip} (score={result['event'].risk_score}).",
+        resource_id=result["event"].event_uid,
+        details=f"Ingested {payload.event_type} from {payload.source_ip} (score={result['event'].risk_score}, deduplicated={result.get('deduplicated', False)}).",
         request=request,
     )
 
-    return {"event": ev_data, "alert": alert_data, "incident": incident_data}
+    return {
+        "event": ev_data,
+        "alert": alert_data,
+        "incident": incident_data,
+        "deduplicated": bool(result.get("deduplicated", False)),
+    }
 
 
 @router.post(
@@ -285,6 +297,7 @@ async def import_logs(
         payload.content,
         fmt=payload.format,
         source_system=payload.source_system,
+        data_origin=payload.data_origin,
     )
     if not normalized_rows:
         raise HTTPException(
@@ -295,18 +308,26 @@ async def import_logs(
     ingested_events: list[dict] = []
     alerts_count = 0
     incidents_count = 0
+    partial_count = 0
 
     for row in normalized_rows:
+        if row.get("parse_status") != "parsed":
+            partial_count += 1
         res = await analyze_and_ingest_event(
             db=db,
             source_ip=row["source_ip"],
             destination_ip=row["destination_ip"],
+            hostname=row.get("hostname", ""),
             source_system=row["source_system"],
+            data_origin=row.get("data_origin", payload.data_origin),
+            parse_status=row.get("parse_status", "parsed"),
+            parse_error=row.get("parse_error", ""),
             event_type=row["event_type"],
             username=row["username"],
             endpoint=row["endpoint"],
             description=row["description"],
             raw_payload=row["raw_payload"],
+            event_timestamp=row.get("event_timestamp"),
         )
         ev_data = SecurityEventOut.model_validate(res["event"]).model_dump()
         ingested_events.append(ev_data)
@@ -328,12 +349,13 @@ async def import_logs(
         action="LOGS_IMPORT",
         resource_type="security_event",
         resource_id=str(len(ingested_events)),
-        details=f"Imported & normalized {len(ingested_events)} logs ({payload.format}); alerts={alerts_count}, incidents={incidents_count}, latency={latency_ms}ms.",
+        details=f"Imported & normalized {len(ingested_events)} logs ({payload.format}); alerts={alerts_count}, incidents={incidents_count}, partial={partial_count}, latency={latency_ms}ms.",
         request=request,
     )
 
     return {
         "processed": len(ingested_events),
+        "partial_or_failed_parses": partial_count,
         "alerts_generated": alerts_count,
         "incidents_created": incidents_count,
         "detection_latency_ms": latency_ms,
@@ -415,6 +437,61 @@ def list_ip_intel(
     return q.order_by(IPIntelligence.reputation_score.desc()).all()
 
 
+@router.get("/api/system/health")
+def system_health_metrics(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Returns real pipeline, database, origin, parse-status, and retention health metrics."""
+    origin_rows = (
+        db.query(SecurityEvent.data_origin, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.data_origin)
+        .all()
+    )
+    parse_rows = (
+        db.query(SecurityEvent.parse_status, func.count(SecurityEvent.id))
+        .group_by(SecurityEvent.parse_status)
+        .all()
+    )
+    rules_total = db.query(DetectionRule).count()
+    rules_enabled = db.query(DetectionRule).filter(DetectionRule.is_enabled.is_(True)).count()
+    policies = db.query(DataRetentionPolicy).order_by(DataRetentionPolicy.resource_type.asc()).all()
+
+    redis_status = "not_configured"
+    if settings.REDIS_URL:
+        try:
+            import redis
+            client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=0.5)
+            redis_status = "connected" if client.ping() else "unreachable"
+        except Exception:
+            redis_status = "unreachable"
+
+    return {
+        "status": "operational",
+        "database_driver": "postgresql" if "postgres" in settings.DATABASE_URL else "sqlite",
+        "redis_status": redis_status,
+        "websocket_clients": len(ws_manager.active_connections),
+        "totals": {
+            "events": db.query(SecurityEvent).count(),
+            "alerts": db.query(Alert).count(),
+            "incidents": db.query(Incident).count(),
+            "ip_intel": db.query(IPIntelligence).count(),
+        },
+        "rules": {"enabled": rules_enabled, "total": rules_total},
+        "origins": {origin: cnt for origin, cnt in origin_rows},
+        "parse_status": {status: cnt for status, cnt in parse_rows},
+        "retention_policies": [
+            {
+                "resource_type": p.resource_type,
+                "retain_days": p.retain_days,
+                "is_enabled": p.is_enabled,
+                "last_applied_at": p.last_applied_at.isoformat() if p.last_applied_at else None,
+            }
+            for p in policies
+        ],
+    }
+
+
 @router.get("/api/intel/ip/{ip_address}")
 async def inspect_ip(
     ip_address: str,
@@ -426,26 +503,7 @@ async def inspect_ip(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"Invalid IP address: '{ip_address}'") from exc
 
-    intel = await enrich_ip_intelligence(db, validated_ip, enrich_external=True)
-    events = (
-        db.query(SecurityEvent)
-        .filter(SecurityEvent.source_ip == validated_ip)
-        .order_by(SecurityEvent.timestamp.desc())
-        .limit(30)
-        .all()
-    )
-    alerts = (
-        db.query(Alert)
-        .filter(Alert.source_ip == validated_ip)
-        .order_by(Alert.created_at.desc())
-        .limit(15)
-        .all()
-    )
-    return {
-        "intel": IPIntelligenceOut.model_validate(intel).model_dump(),
-        "related_events": [SecurityEventOut.model_validate(e).model_dump() for e in events],
-        "related_alerts": [AlertOut.model_validate(a).model_dump() for a in alerts],
-    }
+    return await inspect_ip_with_correlations(db, validated_ip, enrich_external=True)
 
 
 @router.post(
@@ -458,19 +516,20 @@ async def lookup_ip(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    intel = await enrich_ip_intelligence(
+    result = await inspect_ip_with_correlations(
         db,
         payload.ip_address.strip(),
         enrich_external=payload.enrich_external,
     )
+    intel = result["intel"]
     record_audit(
         db,
         actor_email=user.email,
         actor_role=user.role,
         action="IP_ENRICHMENT",
         resource_type="ip_intel",
-        resource_id=intel.ip_address,
-        details=f"Looked up IP {intel.ip_address} (score={intel.reputation_score}, source={intel.source}).",
+        resource_id=intel["ip_address"],
+        details=f"Looked up IP {intel['ip_address']} (score={intel['reputation_score']}, source={intel['source']}).",
         request=request,
     )
-    return IPIntelligenceOut.model_validate(intel).model_dump()
+    return intel

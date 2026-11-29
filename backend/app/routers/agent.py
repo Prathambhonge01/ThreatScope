@@ -57,6 +57,8 @@ def update_rule(
     if payload.is_enabled is not None:
         rule.is_enabled = payload.is_enabled
         changes.append(f"enabled={payload.is_enabled}")
+    if changes:
+        rule.version = int(rule.version or 1) + 1
 
     db.commit()
     db.refresh(rule)

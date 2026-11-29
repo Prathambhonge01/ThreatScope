@@ -1,25 +1,29 @@
-import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .auth import authenticate_ws_token
 from .config import get_settings
 from .database import Base, SessionLocal, engine, ensure_schema_columns
 from .routers import agent, auth_users, operations, telemetry
 from .seed import seed_database_async
+from .services.logging_config import get_logger
 from .ws import ws_manager
 
 settings = get_settings()
-logger = logging.getLogger("threatscope")
+logger = get_logger("threatscope.api")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if settings.IS_PRODUCTION and settings.uses_default_jwt_secret:
         logger.warning(
-            "SECURITY WARNING: Running in production mode with the default development JWT_SECRET. "
-            "Configure a strong JWT_SECRET environment variable."
+            "Running in production mode with the default development JWT_SECRET. Configure a strong JWT_SECRET."
         )
     Base.metadata.create_all(bind=engine)
     ensure_schema_columns()
@@ -49,15 +53,61 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def add_security_headers(request: Request, call_next):
+async def request_context_and_security_headers(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())[:12]
+    request.state.request_id = request_id
+    started = time.time()
     response = await call_next(request)
+    duration_ms = round((time.time() - started) * 1000, 2)
+
+    response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if request.url.path.startswith("/api/auth/"):
         response.headers["Cache-Control"] = "no-store"
+
+    logger.info(
+        "HTTP request completed",
+        extra={
+            "request_id": request_id,
+            "path": request.url.path,
+            "status_code": response.status_code,
+            "duration_ms": duration_ms,
+        },
+    )
     return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    request_id = getattr(request.state, "request_id", str(uuid.uuid4())[:12])
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": "Input validation failed",
+            "request_id": request_id,
+            "errors": jsonable_encoder(exc.errors()),
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    request_id = getattr(request.state, "request_id", str(uuid.uuid4())[:12])
+    logger.error(
+        "Unhandled server exception",
+        exc_info=exc,
+        extra={"request_id": request_id, "path": request.url.path},
+    )
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Internal server error",
+            "request_id": request_id,
+        },
+    )
 
 
 app.include_router(auth_users.router)

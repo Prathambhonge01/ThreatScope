@@ -1,9 +1,11 @@
+import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
@@ -15,6 +17,10 @@ from .database import Base
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def new_event_uid() -> str:
+    return str(uuid.uuid4())
 
 
 class User(Base):
@@ -33,25 +39,39 @@ class User(Base):
 
 class SecurityEvent(Base):
     __tablename__ = "security_events"
+    __table_args__ = (
+        Index("ix_events_source_ip_ts", "source_ip", "timestamp"),
+        Index("ix_events_severity_ts", "severity", "timestamp"),
+        Index("ix_events_type_ts", "event_type", "timestamp"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    event_uid: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_event_uid, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
     source_ip: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     destination_ip: Mapped[str] = mapped_column(String(64), default="10.0.1.10", nullable=False)
+    hostname: Mapped[str] = mapped_column(String(128), default="", index=True, nullable=False)
     source_system: Mapped[str] = mapped_column(String(64), default="edge-waf", index=True, nullable=False)
+    data_origin: Mapped[str] = mapped_column(String(32), default="imported", index=True, nullable=False)
+    parse_status: Mapped[str] = mapped_column(String(24), default="parsed", nullable=False)
+    parse_error: Mapped[str] = mapped_column(String(255), default="", nullable=False)
     country: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
     country_code: Mapped[str] = mapped_column(String(8), default="XX", nullable=False)
     city: Mapped[str] = mapped_column(String(128), default="Unknown", nullable=False)
     latitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     longitude: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     event_type: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
-    username: Mapped[str] = mapped_column(String(128), default="anonymous", nullable=False)
+    username: Mapped[str] = mapped_column(String(128), default="unknown", nullable=False)
     endpoint: Mapped[str] = mapped_column(String(255), default="/api/auth/login", nullable=False)
     severity: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
     risk_score: Mapped[int] = mapped_column(Integer, default=20, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="detected", nullable=False)
+    detection_status: Mapped[str] = mapped_column(String(32), default="detected", nullable=False)
+    response_status: Mapped[str] = mapped_column(String(32), default="none", nullable=False)
     rule_triggered: Mapped[str] = mapped_column(String(255), default="Baseline Monitor", nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    detection_evidence: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     raw_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
@@ -68,6 +88,9 @@ class DetectionRule(Base):
     window_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     severity: Mapped[str] = mapped_column(String(32), default="high", nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    hit_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    false_positive_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -95,6 +118,9 @@ class IPIntelligence(Base):
 
 class Alert(Base):
     __tablename__ = "alerts"
+    __table_args__ = (
+        Index("ix_alerts_status_sev", "status", "severity"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -105,6 +131,10 @@ class Alert(Base):
     event_id: Mapped[int | None] = mapped_column(ForeignKey("security_events.id"), nullable=True)
     risk_score: Mapped[int] = mapped_column(Integer, default=70, nullable=False)
     rule_name: Mapped[str] = mapped_column(String(128), default="Anomaly Detection", nullable=False)
+    dedup_key: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    occurrence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    false_positive: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     assigned_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
     acknowledged_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
@@ -142,10 +172,10 @@ class AgentRun(Base):
     __tablename__ = "agent_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    target_type: Mapped[str] = mapped_column(String(32), nullable=False)  # alert | incident | event
+    target_type: Mapped[str] = mapped_column(String(32), nullable=False)
     target_id: Mapped[int] = mapped_column(Integer, nullable=False)
     actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[str] = mapped_column(String(32), default="needs_review", nullable=False)  # needs_review | approved | dismissed
+    status: Mapped[str] = mapped_column(String(32), default="needs_review", nullable=False)
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     evidence_refs: Mapped[list | None] = mapped_column(JSON, default=list)
     tool_calls: Mapped[list | None] = mapped_column(JSON, default=list)
@@ -170,3 +200,14 @@ class AuditLog(Base):
     details: Mapped[str] = mapped_column(Text, default="", nullable=False)
     ip_address: Mapped[str] = mapped_column(String(64), default="127.0.0.1", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
+
+
+class DataRetentionPolicy(Base):
+    __tablename__ = "data_retention_policies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    resource_type: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    retain_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

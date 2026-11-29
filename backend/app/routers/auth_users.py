@@ -15,15 +15,18 @@ from ..auth import (
 )
 from ..config import get_settings
 from ..database import get_db
-from ..models import AuditLog, User
+from ..models import AuditLog, DataRetentionPolicy, User
 from ..schemas import (
     AuditLogOut,
     LoginRequest,
+    RetentionPolicyOut,
+    RetentionPolicyUpdate,
     TokenResponse,
     UserCreate,
     UserOut,
     UserUpdate,
 )
+from ..services.retention import apply_retention_policies
 
 router = APIRouter(tags=["Auth, Users & Audit"])
 
@@ -267,3 +270,66 @@ def list_audit_logs(
     if action:
         q = q.filter(AuditLog.action.ilike(f"%{action}%"))
     return q.order_by(AuditLog.created_at.desc()).limit(limit).all()
+
+
+@router.get("/api/admin/retention", response_model=list[RetentionPolicyOut])
+def list_retention_policies(
+    user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    return db.query(DataRetentionPolicy).order_by(DataRetentionPolicy.resource_type.asc()).all()
+
+
+@router.patch("/api/admin/retention/{resource_type}", response_model=RetentionPolicyOut)
+def update_retention_policy(
+    resource_type: str,
+    payload: RetentionPolicyUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    policy = (
+        db.query(DataRetentionPolicy)
+        .filter(DataRetentionPolicy.resource_type == resource_type)
+        .first()
+    )
+    if not policy:
+        raise HTTPException(status_code=404, detail="Retention policy not found.")
+    if payload.retain_days is not None:
+        policy.retain_days = payload.retain_days
+    if payload.is_enabled is not None:
+        policy.is_enabled = payload.is_enabled
+    policy.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(policy)
+    record_audit(
+        db,
+        actor_email=admin.email,
+        actor_role=admin.role,
+        action="RETENTION_UPDATE",
+        resource_type="retention_policy",
+        resource_id=resource_type,
+        details=f"Updated {resource_type} retention: days={policy.retain_days}, enabled={policy.is_enabled}.",
+        request=request,
+    )
+    return policy
+
+
+@router.post("/api/admin/retention/apply")
+def run_retention_cleanup(
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    deleted = apply_retention_policies(db)
+    record_audit(
+        db,
+        actor_email=admin.email,
+        actor_role=admin.role,
+        action="RETENTION_APPLY",
+        resource_type="retention_policy",
+        resource_id="all",
+        details=f"Applied data retention cleanup: {deleted}",
+        request=request,
+    )
+    return {"status": "applied", "deleted": deleted}

@@ -4,12 +4,6 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .auth import hash_password
-from .detection import (
-    _classify_from_real_feeds,
-    analyze_and_ingest_event,
-    load_geo_cache,
-    load_real_threat_feeds,
-)
 from .models import (
     AuditLog,
     DetectionRule,
@@ -17,7 +11,14 @@ from .models import (
     SecurityEvent,
     User,
 )
-from .normalization import parse_and_normalize_logs
+from .services.enrichment import (
+    classify_from_real_feeds as _classify_from_real_feeds,
+    load_geo_cache,
+    load_real_threat_feeds,
+)
+from .services.ingestion import analyze_and_ingest_event
+from .services.normalization import parse_and_normalize_logs
+from .services.retention import seed_retention_policies
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -179,7 +180,12 @@ async def ingest_real_dataset_batch(
 
     lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
     slice_lines = lines[offset : offset + max(limit * 8, 250)]
-    normalized = parse_and_normalize_logs("\n".join(slice_lines), fmt="syslog", source_system=default_sys)[:limit]
+    normalized = parse_and_normalize_logs(
+        "\n".join(slice_lines),
+        fmt="syslog",
+        source_system=default_sys,
+        data_origin="historical",
+    )[:limit]
 
     now = datetime.now(timezone.utc)
     alerts_count = 0
@@ -193,7 +199,11 @@ async def ingest_real_dataset_batch(
             db=db,
             source_ip=row["source_ip"],
             destination_ip=row["destination_ip"],
+            hostname=row.get("hostname", ""),
             source_system=row["source_system"],
+            data_origin=row.get("data_origin", "historical"),
+            parse_status=row.get("parse_status", "parsed"),
+            parse_error=row.get("parse_error", ""),
             event_type=row["event_type"],
             username=row["username"],
             endpoint=row["endpoint"],
@@ -217,8 +227,9 @@ async def ingest_real_dataset_batch(
 
 
 async def seed_database_async(db: Session) -> None:
-    """Initializes ThreatScope with RBAC accounts, detection rules, real threat feeds, and real Loghub telemetry."""
+    """Initializes ThreatScope with RBAC accounts, detection rules, retention policies, real threat feeds, and real Loghub telemetry."""
     seed_detection_rules(db)
+    seed_retention_policies(db)
 
     if db.query(User).count() == 0:
         now = datetime.now(timezone.utc)

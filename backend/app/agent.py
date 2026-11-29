@@ -7,7 +7,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .detection import enrich_ip_intelligence
+from .services.enrichment import enrich_ip_intelligence
 from .models import (
     AgentRun,
     Alert,

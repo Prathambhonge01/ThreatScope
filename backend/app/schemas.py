@@ -58,7 +58,10 @@ class TokenResponse(BaseModel):
 class EventIngestRequest(BaseModel):
     source_ip: str = Field(min_length=3, max_length=64)
     destination_ip: str = Field(default="10.0.1.10", max_length=64)
+    hostname: str = Field(default="", max_length=128)
     source_system: str = Field(default="api-gateway", max_length=64)
+    data_origin: Literal["live", "imported", "historical", "synthetic"] = "live"
+    idempotency_key: Optional[str] = Field(default=None, max_length=128)
     event_type: Literal[
         "failed_login",
         "port_scan",
@@ -82,15 +85,22 @@ class EventIngestRequest(BaseModel):
 class LogImportRequest(BaseModel):
     format: Literal["auto", "json", "csv", "syslog", "windows"] = "auto"
     source_system: str = Field(default="imported-logs", max_length=64)
+    data_origin: Literal["live", "imported", "historical", "synthetic"] = "imported"
     content: str = Field(min_length=2, max_length=2_000_000)
 
 
 class SecurityEventOut(BaseModel):
     id: int
+    event_uid: str
+    idempotency_key: Optional[str] = None
     timestamp: datetime
     source_ip: str
     destination_ip: str = "10.0.1.10"
+    hostname: str = ""
     source_system: str = "edge-waf"
+    data_origin: str = "imported"
+    parse_status: str = "parsed"
+    parse_error: str = ""
     country: str
     country_code: str
     city: str
@@ -102,8 +112,11 @@ class SecurityEventOut(BaseModel):
     severity: str
     risk_score: int
     status: str
+    detection_status: str = "detected"
+    response_status: str = "none"
     rule_triggered: str
     description: str
+    detection_evidence: Optional[dict[str, Any]] = None
     raw_payload: Optional[dict[str, Any]] = None
 
     model_config = {"from_attributes": True}
@@ -120,6 +133,9 @@ class DetectionRuleOut(BaseModel):
     window_minutes: int
     severity: str
     is_enabled: bool
+    version: int = 1
+    hit_count: int = 0
+    false_positive_count: int = 0
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -174,6 +190,10 @@ class AlertOut(BaseModel):
     event_id: Optional[int] = None
     risk_score: int
     rule_name: str
+    dedup_key: Optional[str] = None
+    occurrence_count: int = 1
+    last_seen_at: Optional[datetime] = None
+    false_positive: bool = False
     assigned_to: Optional[str] = None
     acknowledged_by: Optional[str] = None
     created_at: datetime
@@ -184,6 +204,7 @@ class AlertOut(BaseModel):
 class AlertUpdate(BaseModel):
     status: Optional[Literal["open", "acknowledged", "resolved"]] = None
     assigned_to: Optional[str] = None
+    false_positive: Optional[bool] = None
 
 
 class IncidentCreate(BaseModel):
@@ -270,3 +291,19 @@ class AuditLogOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class RetentionPolicyOut(BaseModel):
+    id: int
+    resource_type: str
+    retain_days: int
+    is_enabled: bool
+    last_applied_at: Optional[datetime] = None
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class RetentionPolicyUpdate(BaseModel):
+    retain_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    is_enabled: Optional[bool] = None
