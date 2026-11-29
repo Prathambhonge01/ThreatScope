@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { BrandLogo } from "@/components/BrandLogo";
 import { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -149,30 +150,15 @@ export default function LoginPage() {
   const activeSpec = ROLE_SPECS.find((r) => r.role === selectedRole) || ROLE_SPECS[1];
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen bg-[var(--bg-canvas)] ts-command-bg text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch animate-fade-up">
         {/* Left Column: Platform & Role-Based Access Cards */}
-        <div className="lg:col-span-7 soc-card p-6 sm:p-7 flex flex-col justify-between gap-6">
+        <div className="lg:col-span-7 ts-card p-6 sm:p-7 flex flex-col justify-between gap-6">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-                    ThreatScope
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-[#162238] text-blue-300 border border-blue-500/30">
-                      RBAC SOC
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    AI-Assisted Security Operations &amp; Threat Intelligence
-                  </p>
-                </div>
-              </div>
+              <BrandLogo />
 
-              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#0e2620] text-emerald-400 border border-emerald-500/30">
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full bg-[#10B981]/15 text-emerald-400 border border-[#10B981]/30">
                 <Activity className="h-3 w-3" />
                 Live Telemetry Ready
               </span>

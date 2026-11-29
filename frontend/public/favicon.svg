@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tsGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00D9FF" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#8B5CF6" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#070B14" />
+  <path
+    d="M32 8L12 16.5V30.5C12 43.2 20.5 53.7 32 57C43.5 53.7 52 43.2 52 30.5V16.5L32 8Z"
+    fill="#0B1120"
+    stroke="url(#tsGrad)"
+    stroke-width="3"
+  />
+  <circle cx="32" cy="31" r="8.5" stroke="#00D9FF" stroke-width="2.2" />
+  <circle cx="32" cy="31" r="3" fill="#00D9FF" />
+  <path d="M32 18V22.5M32 39.5V44M19 31H23.5M40.5 31H45" stroke="#3B82F6" stroke-width="2" stroke-linecap="round" />
+</svg>
+

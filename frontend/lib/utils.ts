@@ -17,19 +17,16 @@ export function formatRelativeTime(iso: string): string {
   return `${diffDay}d ago`;
 }
 
-/**
- * Crisp solid-surface badge classes aligned with ThreatScope's SOC severity hierarchy.
- */
 export function severityBadgeClass(severity: string): string {
   switch (severity.toLowerCase()) {
     case "critical":
-      return "bg-[#2a1219] text-red-400 border-red-500/40";
+      return "bg-[#EF4444]/15 text-red-400 border-[#EF4444]/40";
     case "high":
-      return "bg-[#271d0f] text-amber-300 border-amber-500/40";
+      return "bg-[#F59E0B]/15 text-amber-300 border-[#F59E0B]/40";
     case "medium":
-      return "bg-[#0f2238] text-sky-300 border-sky-500/35";
+      return "bg-[#3B82F6]/15 text-sky-300 border-[#3B82F6]/35";
     default:
-      return "bg-[#151e2e] text-slate-300 border-slate-700";
+      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]";
   }
 }
 
@@ -37,17 +34,38 @@ export function statusBadgeClass(status: string): string {
   switch (status.toLowerCase()) {
     case "open":
     case "needs_review":
-      return "bg-[#271d0f] text-amber-300 border-amber-500/40";
+    case "pending_review":
+      return "bg-[#F59E0B]/15 text-amber-300 border-[#F59E0B]/40";
     case "investigating":
     case "acknowledged":
-      return "bg-[#0f2238] text-sky-300 border-sky-500/35";
+      return "bg-[#00D9FF]/12 text-[#00D9FF] border-[#00D9FF]/35";
     case "contained":
+    case "verified_blocked":
     case "blocked":
-      return "bg-[#1b1933] text-indigo-300 border-indigo-500/35";
+      return "bg-[#8B5CF6]/15 text-[#C084FC] border-[#8B5CF6]/40";
     case "resolved":
     case "approved":
-      return "bg-[#0e2620] text-emerald-400 border-emerald-500/40";
+    case "parsed":
+      return "bg-[#10B981]/15 text-emerald-400 border-[#10B981]/40";
+    case "false_positive":
+    case "failed":
+      return "bg-[#EF4444]/15 text-red-400 border-[#EF4444]/40";
     default:
-      return "bg-[#151e2e] text-slate-400 border-slate-700";
+      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]";
+  }
+}
+
+export function originBadgeClass(origin: string): string {
+  switch (origin.toLowerCase()) {
+    case "live":
+      return "bg-[#10B981]/15 text-emerald-400 border-[#10B981]/35";
+    case "imported":
+      return "bg-[#3B82F6]/15 text-sky-300 border-[#3B82F6]/35";
+    case "historical":
+      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]";
+    case "synthetic":
+      return "bg-[#F59E0B]/15 text-amber-300 border-[#F59E0B]/35";
+    default:
+      return "bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-default)]";
   }
 }

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ShieldAlert,
   LayoutDashboard,
@@ -17,43 +18,64 @@ import {
   Bot,
   Wifi,
   RefreshCw,
+  HeartPulse,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiFetch, getStoredToken, WS_BASE } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DashboardOverview, UserRole } from "@/lib/types";
 import { RoleBadge } from "@/components/Motion";
+import { BrandLogo } from "@/components/BrandLogo";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { useUiPreferences } from "@/lib/ui-preferences";
+import { useToast } from "@/components/ToastProvider";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Security Dashboard", icon: LayoutDashboard, group: "Operations" },
-  { href: "/events", label: "Security Events", icon: Activity, group: "Operations" },
-  { href: "/intel", label: "IP Investigation", icon: Globe2, group: "Intelligence" },
-  { href: "/alerts", label: "Alert Center", icon: Bell, group: "Response" },
-  { href: "/incidents", label: "Incidents", icon: Flame, group: "Response" },
-  { href: "/analyst", label: "AI Security Analyst", icon: Bot, group: "AI Copilot" },
-  { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "Governance" },
-  { href: "/admin", label: "Users & Audit Logs", icon: Users, group: "Governance" },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, group: "OVERVIEW" },
+  { href: "/system-health", label: "System Health", icon: HeartPulse, group: "OVERVIEW" },
+  { href: "/events", label: "Event Explorer", icon: Activity, group: "SECURITY OPERATIONS" },
+  { href: "/alerts", label: "Alerts", icon: Bell, group: "SECURITY OPERATIONS" },
+  { href: "/incidents", label: "Incidents", icon: Flame, group: "SECURITY OPERATIONS" },
+  { href: "/analyst", label: "AI SOC Analyst", icon: Bot, group: "ARTIFICIAL INTELLIGENCE", isAi: true },
+  { href: "/intel", label: "Threat Intelligence", icon: Globe2, group: "THREAT INTELLIGENCE" },
+  { href: "/reports", label: "Security Reports", icon: FileBarChart2, group: "ADMINISTRATION" },
+  { href: "/admin", label: "Users & Rules", icon: Users, group: "ADMINISTRATION" },
+  { href: "/settings", label: "Settings", icon: Settings, group: "ADMINISTRATION" },
 ];
 
-const GROUPS = ["Operations", "Intelligence", "Response", "AI Copilot", "Governance"];
+const GROUPS = [
+  "OVERVIEW",
+  "SECURITY OPERATIONS",
+  "ARTIFICIAL INTELLIGENCE",
+  "THREAT INTELLIGENCE",
+  "ADMINISTRATION",
+];
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, isDemoSession, switchDemoRole, logout } = useAuth();
+  const { theme, toggleTheme } = useUiPreferences();
+  const { showToast } = useToast();
+
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [openAlertsCount, setOpenAlertsCount] = useState<number>(0);
-  const [liveToast, setLiveToast] = useState<{ title: string; severity: string } | null>(null);
 
-  // Redirect unauthenticated users to the role-based login portal
   useEffect(() => {
     if (!loading && !user && pathname !== "/login") {
       router.replace("/login");
     }
   }, [loading, user, pathname, router]);
 
-  // Global background alert counter refresh
   const fetchBadgeMetrics = useCallback(async () => {
     if (!user || pathname === "/login") return;
     try {
@@ -70,7 +92,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     enabled: Boolean(user) && pathname !== "/login",
   });
 
-  // WebSocket live stream (when WS_BASE is available)
   useEffect(() => {
     if (pathname === "/login" || !WS_BASE || !user) return;
     let ws: WebSocket | null = null;
@@ -94,11 +115,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           try {
             const msg = JSON.parse(evt.data);
             if (msg.type === "alert" && msg.data?.title) {
-              setLiveToast({
-                title: msg.data.title,
-                severity: msg.data.severity || "high",
+              showToast(`Live Alert (${String(msg.data.severity || "high").toUpperCase()})`, {
+                message: msg.data.title,
+                tone: msg.data.severity === "critical" ? "error" : "warning",
               });
-              setTimeout(() => setLiveToast(null), 5000);
             }
             window.dispatchEvent(new CustomEvent("threatscope:ws", { detail: msg }));
           } catch {
@@ -115,7 +135,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       if (timer) clearTimeout(timer);
       ws?.close();
     };
-  }, [pathname, user]);
+  }, [pathname, user, showToast]);
 
   if (pathname === "/login") {
     return <>{children}</>;
@@ -123,15 +143,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen bg-[#090d16] flex items-center justify-center p-6">
-        <div className="soc-card px-6 py-5 flex items-center gap-3 animate-fade-up">
-          <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white">
+      <div className="min-h-screen bg-[var(--bg-canvas)] ts-command-bg flex items-center justify-center p-6">
+        <div className="ts-card px-6 py-5 flex items-center gap-3.5 animate-fade-up">
+          <div className="h-10 w-10 rounded-xl bg-[#0B1120] border border-[#243247] flex items-center justify-center text-[#00D9FF]">
             <ShieldAlert className="h-5 w-5 animate-pulse" />
           </div>
           <div>
-            <div className="text-sm font-semibold text-white">ThreatScope SOC</div>
-            <div className="text-xs text-slate-400">
-              {loading ? "Verifying role session..." : "Redirecting to role login..."}
+            <div className="font-display text-sm font-bold text-[var(--text-primary)]">
+              ThreatScope 2.0
+            </div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {loading ? "Authenticating SOC session..." : "Redirecting to role login..."}
             </div>
           </div>
         </div>
@@ -140,111 +162,149 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   const currentLabel =
-    NAV_ITEMS.find((n) => n.href === pathname)?.label || "SOC Workspace";
+    NAV_ITEMS.find((n) => n.href === pathname)?.label || "SOC Command Center";
 
-  return (
-    <div className="min-h-screen flex bg-[#090d16] text-slate-100">
-      {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-[#0d1320] border-r border-[#1e293b] flex flex-col justify-between sticky top-0 h-screen">
-        <div className="overflow-y-auto">
-          {/* Brand Header */}
-          <div className="h-16 px-5 border-b border-[#1e293b] flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0 shadow-sm">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="font-bold text-sm tracking-tight text-white flex items-center gap-1.5">
-                ThreatScope
-                <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#162238] text-blue-300 border border-blue-500/30">
-                  SOC
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-500 truncate">
-                Security Operations Center
-              </div>
-            </div>
-          </div>
+  const renderSidebarBody = (isMobile = false) => (
+    <div className="flex flex-col justify-between h-full">
+      <div className="overflow-y-auto">
+        {/* Brand Header */}
+        <div className="h-16 px-4 border-b border-[var(--border-default)] flex items-center justify-between gap-2">
+          <Link href="/" onClick={() => setMobileOpen(false)}>
+            <BrandLogo compact={collapsed && !isMobile} />
+          </Link>
+          {!isMobile ? (
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              aria-label="Close navigation menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
-          {/* Navigation */}
-          <nav className="p-3 space-y-4">
-            {GROUPS.map((group) => {
-              const items = NAV_ITEMS.filter((i) => i.group === group);
-              return (
-                <div key={group}>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 px-3 mb-1.5">
+        {/* Navigation Groups */}
+        <nav className="p-2.5 space-y-4">
+          {GROUPS.map((group) => {
+            const items = NAV_ITEMS.filter((i) => i.group === group);
+            return (
+              <div key={group}>
+                {(!collapsed || isMobile) && (
+                  <div
+                    className={cn(
+                      "text-[10px] font-mono font-semibold uppercase tracking-wider px-3 mb-1.5",
+                      group === "ARTIFICIAL INTELLIGENCE"
+                        ? "text-[#C084FC]"
+                        : "text-[var(--text-muted)]"
+                    )}
+                  >
                     {group}
                   </div>
-                  <div className="space-y-0.5">
-                    {items.map((item) => {
-                      const Icon = item.icon;
-                      const active =
-                        pathname === item.href ||
-                        (item.href !== "/" && pathname.startsWith(item.href));
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          className={cn(
-                            "flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150",
-                            active
-                              ? "bg-[#162238] text-blue-300 border-l-2 border-blue-500"
-                              : "text-slate-400 hover:text-slate-100 hover:bg-[#141c2e] border-l-2 border-transparent"
-                          )}
-                        >
-                          <span className="flex items-center gap-2.5 truncate">
-                            <Icon
-                              className={cn(
-                                "h-4 w-4 shrink-0 transition-colors",
-                                active ? "text-blue-400" : "text-slate-500"
-                              )}
-                            />
+                )}
+                <div className="space-y-0.5">
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active =
+                      pathname === item.href ||
+                      (item.href !== "/" && pathname.startsWith(item.href));
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        title={collapsed && !isMobile ? item.label : undefined}
+                        className={cn(
+                          "relative group flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors",
+                          active
+                            ? item.isAi
+                              ? "text-[#C084FC]"
+                              : "text-[#00D9FF]"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                        )}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId={isMobile ? "nav-active-mobile" : "nav-active-desktop"}
+                            transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                            className={cn(
+                              "absolute inset-0 rounded-xl border",
+                              item.isAi
+                                ? "bg-[#8B5CF6]/15 border-[#8B5CF6]/35"
+                                : "bg-[#00D9FF]/10 border-[#00D9FF]/30"
+                            )}
+                          />
+                        )}
+                        <span className="relative z-10 flex items-center gap-2.5 truncate">
+                          <Icon
+                            className={cn(
+                              "h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105",
+                              active
+                                ? item.isAi
+                                  ? "text-[#C084FC]"
+                                  : "text-[#00D9FF]"
+                                : "text-[var(--text-muted)] group-hover:text-[var(--text-primary)]"
+                            )}
+                          />
+                          {(!collapsed || isMobile) && (
                             <span className="truncate">{item.label}</span>
-                          </span>
-                          {item.href === "/alerts" && openAlertsCount > 0 && (
-                            <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-[#2a1219] text-red-400 border border-red-500/35">
+                          )}
+                        </span>
+                        {(!collapsed || isMobile) &&
+                          item.href === "/alerts" &&
+                          openAlertsCount > 0 && (
+                            <span className="relative z-10 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-red-400 border border-[#EF4444]/35">
                               {openAlertsCount}
                             </span>
                           )}
-                          {item.href === "/admin" && user.role !== "admin" && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#151e2e] text-slate-400 border border-slate-700">
+                        {(!collapsed || isMobile) &&
+                          item.href === "/admin" &&
+                          user.role !== "admin" && (
+                            <span className="relative z-10 text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-default)]">
                               RO
                             </span>
                           )}
-                        </Link>
-                      );
-                    })}
-                  </div>
+                      </Link>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </nav>
-        </div>
+              </div>
+            );
+          })}
+        </nav>
+      </div>
 
-        {/* Bottom Status & User Role Card */}
-        <div className="p-3 border-t border-[#1e293b] space-y-2.5 bg-[#0d1320]">
-          {/* Telemetry Feed Indicator */}
-          <div className="rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 flex items-center justify-between">
+      {/* Bottom Status & User Role Card */}
+      <div className="p-2.5 border-t border-[var(--border-default)] space-y-2">
+        {(!collapsed || isMobile) && (
+          <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-inset)] px-3 py-2 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[11px]">
               {wsConnected ? (
-                <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+                <Wifi className="h-3.5 w-3.5 text-[#10B981]" />
               ) : (
                 <RefreshCw
                   className={cn(
-                    "h-3.5 w-3.5 text-emerald-400",
+                    "h-3.5 w-3.5 text-[#10B981]",
                     isSyncing && "animate-spin"
                   )}
                 />
               )}
-              <span className="text-slate-300 font-medium">Auto-Fetch</span>
+              <span className="text-[var(--text-secondary)] font-medium">Telemetry</span>
             </div>
-            <span
-              className={cn(
-                "text-[10px] font-mono px-1.5 py-0.5 rounded border",
-                wsConnected || intervalMs > 0
-                  ? "bg-[#0e2620] text-emerald-400 border-emerald-500/30"
-                  : "bg-[#151e2e] text-slate-400 border-slate-700"
-              )}
-            >
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#10B981]/15 text-emerald-400 border border-[#10B981]/30">
               {wsConnected
                 ? "WS + AUTO"
                 : intervalMs > 0
@@ -252,82 +312,141 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 : "PAUSED"}
             </span>
           </div>
+        )}
 
-          {/* Authenticated User + Role Card */}
-          <div className="rounded-xl border border-[#1e293b] bg-[#121a2a] p-3 space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] p-2.5 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            {(!collapsed || isMobile) && (
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-white truncate">
+                <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                   {user.full_name}
                 </div>
-                <div className="text-[10px] font-mono text-slate-400 truncate">
+                <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">
                   {user.email}
                 </div>
               </div>
-              <RoleBadge role={user.role} />
-            </div>
-
-            {isDemoSession && (
-              <div className="flex items-center gap-1 pt-2 border-t border-[#1e293b]">
-                <span className="text-[10px] text-slate-500 mr-auto">Switch:</span>
-                {(["admin", "analyst", "viewer"] as UserRole[]).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => switchDemoRole(r)}
-                    className={cn(
-                      "text-[10px] px-1.5 py-0.5 rounded font-mono transition-colors cursor-pointer",
-                      user.role === r
-                        ? "bg-blue-600 text-white"
-                        : "text-slate-400 hover:text-white hover:bg-[#1a2438]"
-                    )}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                router.push("/login");
-              }}
-              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-[#1e293b] bg-[#0b101b] hover:border-red-500/40 hover:text-red-300 py-1.5 text-[11px] text-slate-300 transition-colors cursor-pointer"
-            >
-              <LogOut className="h-3 w-3" />
-              Switch Role / Sign Out
-            </button>
+            <RoleBadge role={user.role} />
           </div>
+
+          {isDemoSession && (!collapsed || isMobile) && (
+            <div className="flex items-center gap-1 pt-2 border-t border-[var(--border-default)]">
+              <span className="text-[10px] text-[var(--text-muted)] mr-auto">Role:</span>
+              {(["admin", "analyst", "viewer"] as UserRole[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => switchDemoRole(r)}
+                  className={cn(
+                    "text-[10px] px-1.5 py-0.5 rounded font-mono transition-colors cursor-pointer",
+                    user.role === r
+                      ? "bg-[#3B82F6] text-white"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                  )}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.push("/login");
+            }}
+            title="Switch Role / Sign Out"
+            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] hover:border-[#EF4444]/40 hover:text-red-300 py-1.5 text-[11px] text-[var(--text-secondary)] transition-colors cursor-pointer"
+          >
+            <LogOut className="h-3 w-3 shrink-0" />
+            {(!collapsed || isMobile) && <span>Switch Role / Sign Out</span>}
+          </button>
         </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)] ts-command-bg">
+      {/* Desktop Sidebar */}
+      <aside
+        className={cn(
+          "hidden lg:flex shrink-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-default)] flex-col sticky top-0 h-screen transition-all duration-200",
+          collapsed ? "w-[74px]" : "w-64"
+        )}
+      >
+        {renderSidebarBody(false)}
       </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm lg:hidden"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileOpen(false);
+            }}
+          >
+            <motion.aside
+              initial={{ x: -260 }}
+              animate={{ x: 0 }}
+              exit={{ x: -260 }}
+              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+              className="w-64 h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-default)]"
+            >
+              {renderSidebarBody(true)}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Security Bar */}
-        <header className="h-14 border-b border-[#1e293b] bg-[#0d1320] px-6 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center gap-2.5 text-xs text-slate-400">
-            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span>ThreatScope Engine</span>
-            <span className="text-slate-600">/</span>
-            <span className="font-semibold text-slate-100">{currentLabel}</span>
+        <header className="h-14 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+          <div className="flex items-center gap-2.5 text-xs text-[var(--text-secondary)] min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-1.5 rounded-lg border border-[var(--border-default)] text-[var(--text-primary)] cursor-pointer"
+              aria-label="Open menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <ShieldCheck className="h-4 w-4 text-[#10B981] shrink-0" />
+            <span className="hidden sm:inline">ThreatScope 2.0</span>
+            <span className="hidden sm:inline text-[var(--text-muted)]">/</span>
+            <span className="font-display font-semibold text-[var(--text-primary)] truncate">
+              {currentLabel}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="hidden md:flex items-center gap-2 rounded-lg bg-[#0b101b] border border-[#1e293b] px-2.5 py-1 text-[11px] text-slate-300">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              className="p-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
+            <div className="hidden md:flex items-center gap-2 rounded-lg bg-[var(--bg-inset)] border border-[var(--border-default)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)]">
               <span>Role:</span>
               <RoleBadge role={user.role} />
             </div>
 
             <Link
               href="/alerts"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1e293b] bg-[#121a2a] hover:border-[#334155] px-3 py-1.5 text-xs text-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] hover:border-[var(--border-strong)] px-3 py-1.5 text-xs text-[var(--text-primary)] transition-colors"
             >
-              <Bell className="h-3.5 w-3.5 text-red-400" />
-              <span>Alert Queue</span>
+              <Bell className="h-3.5 w-3.5 text-[#EF4444]" />
+              <span className="hidden sm:inline">Alert Queue</span>
               {openAlertsCount > 0 && (
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#2a1219] text-red-400 border border-red-500/35">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-red-400 border border-[#EF4444]/35">
                   {openAlertsCount}
                 </span>
               )}
@@ -335,26 +454,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
         </header>
 
-        {/* Live WebSocket Alert Toast */}
-        {liveToast && (
-          <div className="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-red-500/40 bg-[#121a2a] p-4 shadow-2xl animate-slide-in">
-            <div className="flex items-start gap-2.5">
-              <div className="h-7 w-7 rounded-lg bg-[#2a1219] border border-red-500/35 flex items-center justify-center shrink-0">
-                <ShieldAlert className="h-4 w-4 text-red-400" />
-              </div>
-              <div>
-                <div className="text-[10px] font-mono uppercase tracking-wider text-red-400">
-                  Live SOC Alert · {liveToast.severity}
-                </div>
-                <div className="text-xs font-semibold text-white mt-0.5">
-                  {liveToast.title}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <main className="flex-1 p-6 max-w-[1600px] w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
       </div>
     </div>
   );
