@@ -2,7 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { Network, Search, ArrowUpRight, Globe } from "lucide-react";
+import { Network, Search, ArrowUpRight, Globe, ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { AutoSyncBar } from "@/components/Motion";
@@ -60,6 +60,11 @@ export default function ThreatHuntingPage() {
   const [appliedIp, setAppliedIp] = useState("");
   const [graph, setGraph] = useState<HuntingGraphResponse | null>(null);
   const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
+  const [nodeTypeFilter, setNodeTypeFilter] = useState<"all" | GraphNode["type"]>("all");
+  const [minRisk, setMinRisk] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState<{ x: number; y: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -216,28 +221,93 @@ export default function ThreatHuntingPage() {
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <SocCard className="xl:col-span-8 p-4 overflow-x-auto">
-              <div className="flex items-center justify-between text-xs mb-2">
+            <SocCard className="xl:col-span-8 p-4 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-3">
                 <span className="font-semibold text-[var(--text-primary)]">
                   Entity Relationship Topology ({graph.nodes.length} nodes • {graph.edges.length} links)
                 </span>
-                <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#EF4444]" /> IP
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#8B5CF6]" /> User
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#00D9FF]" /> Endpoint
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#10B981]" /> Host
-                  </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={nodeTypeFilter}
+                    onChange={(e) => setNodeTypeFilter(e.target.value as "all" | GraphNode["type"])}
+                    className="ts-input rounded-lg px-2 py-1 text-[11px]"
+                    aria-label="Filter node type"
+                  >
+                    <option value="all">All Entities</option>
+                    <option value="ip">Source IPs</option>
+                    <option value="user">Users</option>
+                    <option value="endpoint">Endpoints</option>
+                    <option value="host">Hosts</option>
+                  </select>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-secondary)] bg-[var(--bg-inset)] border border-[var(--border-default)] rounded-lg px-2 py-1">
+                    <span>Risk &ge; {minRisk}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={90}
+                      step={10}
+                      value={minRisk}
+                      onChange={(e) => setMinRisk(Number(e.target.value))}
+                      className="w-16 accent-[#00D9FF] cursor-pointer"
+                    />
+                  </label>
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] px-1.5 py-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(2))))}
+                      title="Zoom out"
+                      className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <ZoomOut className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="font-mono text-[10px] w-9 text-center text-[var(--text-primary)]">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))}
+                      title="Zoom in"
+                      className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setZoom(1);
+                        setPan({ x: 0, y: 0 });
+                      }}
+                      title="Reset zoom & pan"
+                      className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <svg viewBox={`0 0 860 ${layout.height}`} className="w-full min-w-[680px] rounded-xl bg-[#070B14] border border-[var(--border-default)]">
+              <div
+                className="overflow-hidden rounded-xl bg-[#070B14] border border-[var(--border-default)] select-none"
+                onWheel={(e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    setZoom((z) =>
+                      Math.min(2.2, Math.max(0.6, Number((z + (e.deltaY < 0 ? 0.1 : -0.1)).toFixed(2))))
+                    );
+                  }
+                }}
+                onPointerDown={(e) => setDragging({ x: e.clientX - pan.x, y: e.clientY - pan.y })}
+                onPointerMove={(e) => {
+                  if (dragging) setPan({ x: e.clientX - dragging.x, y: e.clientY - dragging.y });
+                }}
+                onPointerUp={() => setDragging(null)}
+                onPointerLeave={() => setDragging(null)}
+              >
+              <svg
+                viewBox={`0 0 860 ${layout.height}`}
+                className={cn("w-full min-w-[680px]", dragging ? "cursor-grabbing" : "cursor-grab")}
+              >
+                <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
                 {/* Column headers */}
                 <text x={120} y={24} textAnchor="middle" fill="#94A3B8" fontSize="11" fontFamily="monospace">
                   SOURCE IPS
@@ -252,7 +322,9 @@ export default function ThreatHuntingPage() {
                   HOSTS / ASSETS
                 </text>
 
-                {graph.edges.map((edge, idx) => {
+                {graph.edges
+                  .filter((edge) => edge.max_risk >= minRisk)
+                  .map((edge, idx) => {
                   const p1 = layout.coords.get(edge.source);
                   const p2 = layout.coords.get(edge.target);
                   if (!p1 || !p2) return null;
@@ -272,7 +344,13 @@ export default function ThreatHuntingPage() {
                   );
                 })}
 
-                {graph.nodes.map((node) => {
+                {graph.nodes
+                  .filter(
+                    (node) =>
+                      (nodeTypeFilter === "all" || node.type === nodeTypeFilter) &&
+                      node.max_risk >= minRisk
+                  )
+                  .map((node) => {
                   const pt = layout.coords.get(node.id);
                   if (!pt) return null;
                   const isSel = selectedNode?.id === node.id;
@@ -306,7 +384,9 @@ export default function ThreatHuntingPage() {
                     </g>
                   );
                 })}
+                </g>
               </svg>
+              </div>
             </SocCard>
 
             <SocCard className="xl:col-span-4 p-5 space-y-4">

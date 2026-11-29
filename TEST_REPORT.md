@@ -76,3 +76,10 @@
 - **Known Limitations**:
   - IntersectionObserver offscreen pausing and Visual Mode (`minimal`/`balanced`/`cinematic`) DOM class toggling were verified via TypeScript compilation and Next.js build; interactive browser FPS/reduced-motion E2E checks are scheduled for Phase 11.
 
+## Phase 8 — Dashboard & Workspace Improvements (2026-11-29)
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **33 passed, 0 failed, 0 skipped, 1 warning** (`62.97s`).
+- **Frontend (`npm run lint`)**: **0 errors, 0 warnings**.
+- **Frontend (`npm run build`)**: **24/24 routes built**, TypeScript passed in `12.9s`, static generation completed cleanly.
+- **Known Limitations**:
+  - Workspace customization preferences (`localStorage`) and interactive SVG zoom/pan interactions were verified via TypeScript/ESLint/Next.js production build; automated browser E2E interaction checks are scheduled for Phase 11.
+

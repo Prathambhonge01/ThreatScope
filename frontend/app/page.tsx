@@ -19,6 +19,10 @@ import {
   Bot,
   Activity,
   Cpu,
+  SlidersHorizontal,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -56,6 +60,29 @@ const SEVERITY_BAR_COLORS: Record<string, string> = {
   low: "#10B981",
 };
 
+type DashboardWidgetId = "kpis" | "visualizations" | "recent_tables" | "geo_map";
+
+interface DashboardPrefs {
+  order: DashboardWidgetId[];
+  hidden: DashboardWidgetId[];
+  density: "comfortable" | "compact";
+}
+
+const DEFAULT_DASHBOARD_PREFS: DashboardPrefs = {
+  order: ["kpis", "visualizations", "recent_tables", "geo_map"],
+  hidden: [],
+  density: "comfortable",
+};
+
+const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
+  kpis: "KPI Metrics Grid",
+  visualizations: "Timeline, Severity & AI Queue",
+  recent_tables: "Recent Events & Incidents",
+  geo_map: "Geographic Threat Map",
+};
+
+const DASHBOARD_PREFS_KEY = "threatscope_dashboard_prefs_v1";
+
 export default function DashboardPage() {
   const { canMutate } = useAuth();
   const { showToast } = useToast();
@@ -66,7 +93,53 @@ export default function DashboardPage() {
   const [autoStream, setAutoStream] = useState<boolean>(false);
   const [selectedEvent, setSelectedEvent] = useState<SecurityEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [customizing, setCustomizing] = useState<boolean>(false);
+  const [prefs, setPrefs] = useState<DashboardPrefs>(() => {
+    if (typeof window === "undefined") return DEFAULT_DASHBOARD_PREFS;
+    try {
+      const raw = localStorage.getItem(DASHBOARD_PREFS_KEY);
+      if (!raw) return DEFAULT_DASHBOARD_PREFS;
+      const parsed = JSON.parse(raw) as Partial<DashboardPrefs>;
+      const validOrder = (parsed.order || DEFAULT_DASHBOARD_PREFS.order).filter(
+        (id): id is DashboardWidgetId => id in WIDGET_LABELS
+      );
+      for (const id of DEFAULT_DASHBOARD_PREFS.order) {
+        if (!validOrder.includes(id)) validOrder.push(id);
+      }
+      return {
+        order: validOrder,
+        hidden: (parsed.hidden || []).filter((id): id is DashboardWidgetId => id in WIDGET_LABELS),
+        density: parsed.density === "compact" ? "compact" : "comfortable",
+      };
+    } catch {
+      return DEFAULT_DASHBOARD_PREFS;
+    }
+  });
   const prevEventCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem(DASHBOARD_PREFS_KEY, JSON.stringify(prefs));
+  }, [prefs]);
+
+  const toggleWidget = (id: DashboardWidgetId) => {
+    setPrefs((prev) => ({
+      ...prev,
+      hidden: prev.hidden.includes(id)
+        ? prev.hidden.filter((x) => x !== id)
+        : [...prev.hidden, id],
+    }));
+  };
+
+  const moveWidget = (id: DashboardWidgetId, dir: -1 | 1) => {
+    setPrefs((prev) => {
+      const idx = prev.order.indexOf(id);
+      const nextIdx = idx + dir;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.order.length) return prev;
+      const next = [...prev.order];
+      [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+      return { ...prev, order: next };
+    });
+  };
 
   const fetchOverview = useCallback(async () => {
     try {
@@ -324,13 +397,117 @@ export default function DashboardPage() {
               </button>
             </>
           )}
+
+          <button
+            type="button"
+            onClick={() => setCustomizing((v) => !v)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer",
+              customizing
+                ? "border-[#00D9FF]/50 bg-[#00D9FF]/12 text-[#00D9FF]"
+                : "border-[var(--border-default)] bg-[var(--bg-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            )}
+            title="Customize dashboard widget visibility, order, and density"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Customize
+          </button>
         </div>
       </SocCard>
 
+      {customizing && (
+        <SocCard glass className="p-4 space-y-3 text-xs animate-fade-up">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-display font-semibold text-[var(--text-primary)]">
+                Workspace Layout &amp; Widget Customizer
+              </div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                Toggle widget visibility, reorder sections, or switch card density. Saved locally.
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] p-0.5">
+                {(["comfortable", "compact"] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setPrefs((p) => ({ ...p, density: d }))}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md font-mono text-[11px] capitalize cursor-pointer transition-colors",
+                      prefs.density === d
+                        ? "bg-[#3B82F6] text-white font-semibold"
+                        : "text-[var(--text-secondary)]"
+                    )}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPrefs(DEFAULT_DASHBOARD_PREFS)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" /> Reset
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {prefs.order.map((id, idx) => {
+              const visible = !prefs.hidden.includes(id);
+              return (
+                <div
+                  key={id}
+                  className="ts-inset rounded-xl px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={visible}
+                      onChange={() => toggleWidget(id)}
+                      className="accent-[#00D9FF] cursor-pointer"
+                    />
+                    <span className={cn("truncate", visible ? "text-[var(--text-primary)]" : "text-[var(--text-muted)] line-through")}>
+                      {WIDGET_LABELS[id]}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveWidget(id, -1)}
+                      aria-label={`Move ${WIDGET_LABELS[id]} up`}
+                      className="p-1 rounded hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === prefs.order.length - 1}
+                      onClick={() => moveWidget(id, 1)}
+                      aria-label={`Move ${WIDGET_LABELS[id]} down`}
+                      className="p-1 rounded hover:bg-[var(--bg-elevated)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </SocCard>
+      )}
+
       {error && <ErrorBanner message={error} />}
 
-      {/* 8 Backend-Derived KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {prefs.order
+        .filter((id) => !prefs.hidden.includes(id))
+        .map((widgetId) => {
+          if (widgetId === "kpis") {
+            return (
+              <div key="kpis" className={cn("grid grid-cols-2 lg:grid-cols-4", prefs.density === "compact" ? "gap-3" : "gap-4")}>
         {kpiCards.map((card, idx) => {
           const Icon = card.icon;
           return (
@@ -364,10 +541,13 @@ export default function DashboardPage() {
             </motion.div>
           );
         })}
-      </div>
+              </div>
+            );
+          }
 
-      {/* Main Visualizations Row: Activity Timeline + Severity Distribution + AI Queue */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          if (widgetId === "visualizations") {
+            return (
+              <div key="visualizations" className={cn("grid grid-cols-1 lg:grid-cols-12", prefs.density === "compact" ? "gap-3" : "gap-4")}>
         <SocCard className="lg:col-span-6 p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -537,10 +717,13 @@ export default function DashboardPage() {
             </div>
           </div>
         </SocCard>
-      </div>
+              </div>
+            );
+          }
 
-      {/* Recent Security Events + Incidents */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          if (widgetId === "recent_tables") {
+            return (
+              <div key="recent_tables" className={cn("grid grid-cols-1 lg:grid-cols-2", prefs.density === "compact" ? "gap-3" : "gap-4")}>
         <SocCard className="p-5">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -653,10 +836,12 @@ export default function DashboardPage() {
             ))}
           </div>
         </SocCard>
-      </div>
+              </div>
+            );
+          }
 
-      {/* Geographic Threat Visualization */}
-      <GeoThreatMap threats={data?.geo_threats || []} compact />
+          return <GeoThreatMap key="geo_map" threats={data?.geo_threats || []} compact />;
+        })}
 
       {/* Event Detail Modal with Explainable Detection Evidence */}
       <Modal

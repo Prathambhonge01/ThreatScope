@@ -2,6 +2,14 @@
 
 All notable changes to ThreatScope are documented in this file.
 
+## [3.0.0-alpha.8] — 2026-11-29 (Phase 8: Dashboard & Workspace Improvements)
+
+### Added
+- **Customizable Dashboard** in `frontend/app/page.tsx`: Workspace Layout & Widget Customizer (`threatscope_dashboard_prefs_v1`) supporting per-widget visibility toggles, up/down section reordering, `comfortable`/`compact` density, and reset-to-default.
+- **Event Explorer Saved Views & Column Controls** in `frontend/app/events/page.tsx`: Built-in + custom saved filter views (`threatscope_events_saved_views_v1`) and dynamic column visibility menu (`threatscope_events_cols_v1`).
+- **Investigation Graph Zoom, Pan & Filters** in `frontend/app/hunting/page.tsx`: Interactive zoom (`60%`–`220%` buttons + Ctrl/wheel), drag-to-pan SVG canvas, entity-type filter (`all`/`ip`/`user`/`endpoint`/`host`), and minimum-risk slider (`0`–`90`).
+- **Split-Panel AI Workspace** in `frontend/app/analyst/page.tsx`: `Split Panel: ON/OFF` layout toggle (`threatscope_analyst_split`) with independent scrollable launcher/queue and evidence inspector panes.
+
 ## [3.0.0-alpha.7] — 2026-11-29 (Phase 7: Advanced Animations & Visual Effects)
 
 ### Added

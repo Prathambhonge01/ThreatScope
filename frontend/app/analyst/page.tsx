@@ -56,6 +56,10 @@ export default function AnalystWorkspacePage() {
   const [statusInfo, setStatusInfo] = useState<AgentStatusResponse | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [splitLayout, setSplitLayout] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("threatscope_analyst_split") === "1";
+  });
   const [events, setEvents] = useState<SecurityEvent[]>([]);
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [selectedRun, setSelectedRun] = useState<AgentRun | null>(null);
@@ -323,6 +327,24 @@ export default function AnalystWorkspacePage() {
             <div className="rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] px-3 py-1.5 font-mono text-[var(--text-secondary)]">
               {statusInfo?.tools.length || 14} tools • {statusInfo?.total_runs ?? runs.length} runs
             </div>
+            <button
+              type="button"
+              onClick={() =>
+                setSplitLayout((prev) => {
+                  const next = !prev;
+                  localStorage.setItem("threatscope_analyst_split", next ? "1" : "0");
+                  return next;
+                })
+              }
+              className={cn(
+                "rounded-xl border px-3 py-1.5 font-mono text-[11px] cursor-pointer transition-colors",
+                splitLayout
+                  ? "border-[#8B5CF6]/50 bg-[#8B5CF6]/15 text-[#C084FC]"
+                  : "border-[var(--border-default)] bg-[var(--bg-inset)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              )}
+            >
+              {splitLayout ? "Split Panel: ON" : "Split Panel: OFF"}
+            </button>
           </div>
         }
       />
@@ -337,9 +359,9 @@ export default function AnalystWorkspacePage() {
 
       {error && <ErrorBanner message={error} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className={cn("grid grid-cols-1 gap-5", splitLayout ? "lg:grid-cols-12" : "lg:grid-cols-3")}>
         {/* Left column: Investigation launcher & allowlist */}
-        <div className="space-y-4">
+        <div className={cn("space-y-4", splitLayout && "lg:col-span-5 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto lg:pr-1")}>
           <SocCard accent="ai" className="p-5">
             <form onSubmit={handleRun} className="space-y-4">
               <div className="flex items-center justify-between">
@@ -483,8 +505,15 @@ export default function AnalystWorkspacePage() {
           </SocCard>
         </div>
 
-        {/* Right 2 columns: Streaming progress, evidence panels, and audit history */}
-        <div className="lg:col-span-2 space-y-4">
+        {/* Right column: Streaming progress, evidence panels, and audit history */}
+        <div
+          className={cn(
+            "space-y-4",
+            splitLayout
+              ? "lg:col-span-7 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto lg:pr-1"
+              : "lg:col-span-2"
+          )}
+        >
           {running && (
             <SocCard accent="ai" className="p-4 space-y-3">
               <div className="flex items-center justify-between text-xs">

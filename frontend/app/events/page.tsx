@@ -12,6 +12,9 @@ import {
   ExternalLink,
   Download,
   Lock,
+  Bookmark,
+  Columns3,
+  Trash2,
 } from "lucide-react";
 import { apiFetch, downloadWithAuth } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -84,6 +87,102 @@ export default function EventsPage() {
   const [importFmt, setImportFmt] = useState<"auto" | "csv" | "json" | "syslog">("auto");
   const [importSystem, setImportSystem] = useState("lab-logs");
   const [importContent, setImportContent] = useState(SAMPLE_LINUX_LOG);
+
+  type EventColId =
+    | "severity"
+    | "source_ip"
+    | "source_system"
+    | "event_type"
+    | "target"
+    | "risk_score"
+    | "status"
+    | "timestamp";
+
+  interface SavedEventView {
+    id: string;
+    name: string;
+    severity: string;
+    eventType: string;
+    search: string;
+    builtin?: boolean;
+  }
+
+  const BUILTIN_VIEWS: SavedEventView[] = [
+    { id: "all", name: "All Telemetry", severity: "all", eventType: "all", search: "", builtin: true },
+    { id: "critical", name: "Critical Only", severity: "critical", eventType: "all", search: "", builtin: true },
+    { id: "auth_fail", name: "Auth Failures", severity: "all", eventType: "failed_login", search: "", builtin: true },
+  ];
+
+  const ALL_EVENT_COLS: Array<{ id: EventColId; label: string }> = [
+    { id: "severity", label: "Severity" },
+    { id: "source_ip", label: "Source IP & Geo" },
+    { id: "source_system", label: "Source System" },
+    { id: "event_type", label: "Event Type" },
+    { id: "target", label: "Target / User" },
+    { id: "risk_score", label: "Risk" },
+    { id: "status", label: "Status" },
+    { id: "timestamp", label: "Time" },
+  ];
+
+  const [savedViews, setSavedViews] = useState<SavedEventView[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem("threatscope_events_saved_views_v1");
+      return raw ? (JSON.parse(raw) as SavedEventView[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newViewName, setNewViewName] = useState("");
+  const [showColsMenu, setShowColsMenu] = useState(false);
+  const [visibleCols, setVisibleCols] = useState<EventColId[]>(() => {
+    if (typeof window === "undefined") return ALL_EVENT_COLS.map((c) => c.id);
+    try {
+      const raw = localStorage.getItem("threatscope_events_cols_v1");
+      if (!raw) return ALL_EVENT_COLS.map((c) => c.id);
+      const parsed = JSON.parse(raw) as EventColId[];
+      return parsed.length > 0 ? parsed : ALL_EVENT_COLS.map((c) => c.id);
+    } catch {
+      return ALL_EVENT_COLS.map((c) => c.id);
+    }
+  });
+
+  const toggleCol = (col: EventColId) => {
+    setVisibleCols((prev) => {
+      const next = prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col];
+      const safe = next.length > 0 ? next : [col];
+      localStorage.setItem("threatscope_events_cols_v1", JSON.stringify(safe));
+      return safe;
+    });
+  };
+
+  const applyView = (v: SavedEventView) => {
+    setSeverity(v.severity);
+    setEventType(v.eventType);
+    setSearch(v.search);
+  };
+
+  const handleSaveView = () => {
+    const trimmed = newViewName.trim();
+    if (!trimmed) return;
+    const entry: SavedEventView = {
+      id: `custom-${Date.now()}`,
+      name: trimmed,
+      severity,
+      eventType,
+      search,
+    };
+    const next = [...savedViews, entry];
+    setSavedViews(next);
+    localStorage.setItem("threatscope_events_saved_views_v1", JSON.stringify(next));
+    setNewViewName("");
+  };
+
+  const deleteSavedView = (id: string) => {
+    const next = savedViews.filter((v) => v.id !== id);
+    setSavedViews(next);
+    localStorage.setItem("threatscope_events_saved_views_v1", JSON.stringify(next));
+  };
 
   const loadEvents = useCallback(async () => {
     try {
@@ -291,6 +390,99 @@ export default function EventsPage() {
           <option value="anomalous_access">Anomalous Access</option>
           <option value="successful_login">Successful Login</option>
         </select>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowColsMenu((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1e293b] bg-[#0b101b] px-3 py-2 text-xs text-slate-200 hover:border-[#00D9FF]/50 cursor-pointer"
+          >
+            <Columns3 className="h-3.5 w-3.5 text-[#00D9FF]" />
+            Columns ({visibleCols.length}/{ALL_EVENT_COLS.length})
+          </button>
+          {showColsMenu && (
+            <div className="absolute right-0 mt-1.5 z-30 w-52 rounded-xl border border-[var(--border-default)] bg-[var(--bg-secondary)] p-2.5 shadow-2xl space-y-1.5 text-xs">
+              <div className="text-[10px] font-mono uppercase text-[var(--text-muted)] px-1">
+                Visible Columns
+              </div>
+              {ALL_EVENT_COLS.map((col) => (
+                <label
+                  key={col.id}
+                  className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-[var(--bg-elevated)] cursor-pointer text-[var(--text-primary)]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={visibleCols.includes(col.id)}
+                    onChange={() => toggleCol(col.id)}
+                    className="accent-[#00D9FF] cursor-pointer"
+                  />
+                  <span>{col.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Saved Views Bar */}
+      <div className="soc-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 mr-1">
+            <Bookmark className="h-3.5 w-3.5 text-[#00D9FF]" /> Views:
+          </span>
+          {[...BUILTIN_VIEWS, ...savedViews].map((view) => {
+            const active =
+              severity === view.severity &&
+              eventType === view.eventType &&
+              search === view.search;
+            return (
+              <div
+                key={view.id}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] transition-colors ${
+                  active
+                    ? "border-[#00D9FF]/50 bg-[#00D9FF]/12 text-[#00D9FF]"
+                    : "border-[#1e293b] bg-[#0b101b] text-slate-300 hover:border-slate-600"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => applyView(view)}
+                  className="cursor-pointer"
+                >
+                  {view.name}
+                </button>
+                {!view.builtin && (
+                  <button
+                    type="button"
+                    onClick={() => deleteSavedView(view.id)}
+                    aria-label={`Delete view ${view.name}`}
+                    className="text-slate-500 hover:text-red-400 cursor-pointer ml-0.5"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={newViewName}
+            onChange={(e) => setNewViewName(e.target.value)}
+            placeholder="Save current filter as..."
+            className="rounded-lg border border-[#1e293b] bg-[#0b101b] px-2.5 py-1 text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none w-40"
+          />
+          <button
+            type="button"
+            onClick={handleSaveView}
+            disabled={!newViewName.trim()}
+            className="rounded-lg border border-[#1e293b] bg-[#162033] px-2.5 py-1 text-[11px] text-slate-200 hover:border-[#00D9FF]/50 disabled:opacity-40 cursor-pointer"
+          >
+            Save View
+          </button>
+        </div>
       </div>
 
       {/* Events Table */}
@@ -299,14 +491,14 @@ export default function EventsPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#1e293b] bg-[#0d1320] text-[11px] uppercase font-mono text-slate-400">
               <tr>
-                <th className="px-4 py-3">Severity</th>
-                <th className="px-4 py-3">Source IP &amp; Geo</th>
-                <th className="px-4 py-3">Source System</th>
-                <th className="px-4 py-3">Event Type</th>
-                <th className="px-4 py-3">Target / User</th>
-                <th className="px-4 py-3">Risk</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Time</th>
+                {visibleCols.includes("severity") && <th className="px-4 py-3">Severity</th>}
+                {visibleCols.includes("source_ip") && <th className="px-4 py-3">Source IP &amp; Geo</th>}
+                {visibleCols.includes("source_system") && <th className="px-4 py-3">Source System</th>}
+                {visibleCols.includes("event_type") && <th className="px-4 py-3">Event Type</th>}
+                {visibleCols.includes("target") && <th className="px-4 py-3">Target / User</th>}
+                {visibleCols.includes("risk_score") && <th className="px-4 py-3">Risk</th>}
+                {visibleCols.includes("status") && <th className="px-4 py-3">Status</th>}
+                {visibleCols.includes("timestamp") && <th className="px-4 py-3 text-right">Time</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1e293b]">
@@ -316,46 +508,62 @@ export default function EventsPage() {
                   onClick={() => setSelected(ev)}
                   className="hover:bg-[#172033] cursor-pointer transition-colors"
                 >
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${severityBadgeClass(
-                        ev.severity
-                      )}`}
-                    >
-                      {ev.severity}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-mono text-sky-400">{ev.source_ip}</div>
-                    <div className="text-[10px] text-slate-500">
-                      {ev.city}, {ev.country_code}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-slate-400">
-                    {ev.source_system || "edge-waf"}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-200">
-                    {ev.event_type.replace(/_/g, " ")}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-mono text-slate-200 max-w-[180px] truncate">
-                      {ev.endpoint}
-                    </div>
-                    <div className="text-[10px] text-slate-500">user: {ev.username}</div>
-                  </td>
-                  <td className="px-4 py-3 font-mono font-bold text-white">{ev.risk_score}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
-                        ev.status
-                      )}`}
-                    >
-                      {ev.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono text-slate-500">
-                    {formatRelativeTime(ev.timestamp)}
-                  </td>
+                  {visibleCols.includes("severity") && (
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${severityBadgeClass(
+                          ev.severity
+                        )}`}
+                      >
+                        {ev.severity}
+                      </span>
+                    </td>
+                  )}
+                  {visibleCols.includes("source_ip") && (
+                    <td className="px-4 py-3">
+                      <div className="font-mono text-sky-400">{ev.source_ip}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {ev.city}, {ev.country_code}
+                      </div>
+                    </td>
+                  )}
+                  {visibleCols.includes("source_system") && (
+                    <td className="px-4 py-3 font-mono text-[11px] text-slate-400">
+                      {ev.source_system || "edge-waf"}
+                    </td>
+                  )}
+                  {visibleCols.includes("event_type") && (
+                    <td className="px-4 py-3 font-medium text-slate-200">
+                      {ev.event_type.replace(/_/g, " ")}
+                    </td>
+                  )}
+                  {visibleCols.includes("target") && (
+                    <td className="px-4 py-3">
+                      <div className="font-mono text-slate-200 max-w-[180px] truncate">
+                        {ev.endpoint}
+                      </div>
+                      <div className="text-[10px] text-slate-500">user: {ev.username}</div>
+                    </td>
+                  )}
+                  {visibleCols.includes("risk_score") && (
+                    <td className="px-4 py-3 font-mono font-bold text-white">{ev.risk_score}</td>
+                  )}
+                  {visibleCols.includes("status") && (
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-[10px] uppercase font-mono px-2 py-0.5 rounded border ${statusBadgeClass(
+                          ev.status
+                        )}`}
+                      >
+                        {ev.status}
+                      </span>
+                    </td>
+                  )}
+                  {visibleCols.includes("timestamp") && (
+                    <td className="px-4 py-3 text-right font-mono text-slate-500">
+                      {formatRelativeTime(ev.timestamp)}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
