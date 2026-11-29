@@ -4,18 +4,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from ..auth import (
-    create_access_token,
+    create_user_session_token,
     get_current_user,
     hash_password,
     rate_limit,
     record_audit,
     require_admin,
     require_analyst,
+    revoke_all_user_sessions,
+    revoke_session_by_jti,
     verify_password,
 )
-from ..config import get_settings
+from ..config import get_settings, validate_production_configuration
 from ..database import get_db
-from ..models import AuditLog, DataRetentionPolicy, User
+from ..models import AuditLog, DataRetentionPolicy, User, UserSession
 from ..schemas import (
     AuditLogOut,
     LoginRequest,
@@ -24,9 +26,11 @@ from ..schemas import (
     TokenResponse,
     UserCreate,
     UserOut,
+    UserSessionOut,
     UserUpdate,
 )
 from ..services.retention import apply_retention_policies
+from ..ws import ws_manager
 
 router = APIRouter(tags=["Auth, Users & Audit"])
 
@@ -37,6 +41,8 @@ def auth_capabilities():
     return {
         "enable_demo_auth": settings.ENABLE_DEMO_AUTH,
         "environment": settings.ENVIRONMENT,
+        "strict_production": settings.STRICT_PRODUCTION,
+        "config_issues_count": len(validate_production_configuration(settings)),
     }
 
 
@@ -48,16 +54,46 @@ def auth_capabilities():
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.hashed_password):
+        record_audit(
+            db,
+            actor_email=payload.email,
+            actor_role=user.role if user else "unknown",
+            action="AUTH_LOGIN_FAILED",
+            resource_type="session",
+            resource_id=payload.email,
+            details="Failed login attempt (invalid credentials).",
+            request=request,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
     if not user.is_active:
+        record_audit(
+            db,
+            actor_email=user.email,
+            actor_role=user.role,
+            action="AUTH_LOGIN_FAILED",
+            resource_type="session",
+            resource_id=user.email,
+            details="Failed login attempt (deactivated account).",
+            request=request,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact your security administrator.",
         )
     if payload.expected_role and user.role != payload.expected_role:
+        record_audit(
+            db,
+            actor_email=user.email,
+            actor_role=user.role,
+            action="AUTH_LOGIN_FAILED",
+            resource_type="session",
+            resource_id=user.email,
+            details=f"Failed login attempt (role mismatch: requested {payload.expected_role}).",
+            request=request,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Role mismatch: account '{user.email}' has role '{user.role}', not '{payload.expected_role}'.",
@@ -66,18 +102,18 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user)
+    token, jti = create_user_session_token(user, db=db, request=request, is_demo=False)
     record_audit(
         db,
         actor_email=user.email,
         actor_role=user.role,
         action="AUTH_LOGIN",
         resource_type="session",
-        resource_id=user.email,
+        resource_id=jti,
         details=f"Authenticated via password ({user.role} role).",
         request=request,
     )
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, session_id=jti, is_demo=False, user=UserOut.model_validate(user))
 
 
 @router.post(
@@ -90,7 +126,9 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email is already registered.")
-    safe_role = payload.role if payload.role in ("analyst", "viewer") else "analyst"
+    # Least-privilege account onboarding: self-registration always starts as viewer;
+    # administrators explicitly promote accounts to analyst/admin via /api/users/{id}.
+    safe_role = "viewer"
     user = User(
         email=payload.email,
         full_name=payload.full_name,
@@ -104,7 +142,7 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user)
+    token, jti = create_user_session_token(user, db=db, request=request, is_demo=False)
     record_audit(
         db,
         actor_email=user.email,
@@ -112,10 +150,10 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
         action="USER_REGISTER",
         resource_type="user",
         resource_id=str(user.id),
-        details=f"Self-registered SOC account with role '{safe_role}'.",
+        details="Self-registered SOC account with least-privilege role 'viewer'.",
         request=request,
     )
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, session_id=jti, is_demo=False, user=UserOut.model_validate(user))
 
 
 @router.post(
@@ -128,9 +166,9 @@ def demo_session(
     request: Request = None,
     db: Session = Depends(get_db),
 ):
-    """Issues a demo JWT for lab/portfolio inspection across RBAC roles when enabled."""
+    """Issues an explicitly tagged demo JWT for lab/portfolio inspection when enabled."""
     settings = get_settings()
-    if not settings.ENABLE_DEMO_AUTH:
+    if settings.STRICT_PRODUCTION or not settings.ENABLE_DEMO_AUTH:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Demo sessions are disabled in this environment.",
@@ -141,23 +179,136 @@ def demo_session(
     user.last_login = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user)
-    token = create_access_token(user)
+    token, jti = create_user_session_token(user, db=db, request=request, is_demo=True)
     record_audit(
         db,
         actor_email=user.email,
         actor_role=user.role,
-        action="AUTH_ROLE_SESSION",
+        action="AUTH_DEMO_SESSION",
         resource_type="session",
-        resource_id=user.email,
-        details=f"Started role-based SOC session ({user.role} role).",
+        resource_id=jti,
+        details=f"Started isolated DEMO session ({user.role} role).",
         request=request,
     )
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, session_id=jti, is_demo=True, user=UserOut.model_validate(user))
 
 
 @router.get("/api/auth/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)):
     return user
+
+
+@router.get("/api/auth/session-info")
+def session_info(user: User = Depends(get_current_user)):
+    settings = get_settings()
+    return {
+        "user": UserOut.model_validate(user).model_dump(),
+        "session_id": getattr(user, "_session_jti", ""),
+        "is_demo": bool(getattr(user, "_is_demo", False)),
+        "environment": settings.ENVIRONMENT,
+        "strict_production": settings.STRICT_PRODUCTION,
+    }
+
+
+@router.get("/api/auth/sessions", response_model=list[UserSessionOut])
+def list_my_sessions(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    current_jti = getattr(user, "_session_jti", "")
+    rows = (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user.id)
+        .order_by(UserSession.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    out = []
+    for row in rows:
+        item = UserSessionOut.model_validate(row)
+        item.is_current = row.jti == current_jti
+        out.append(item)
+    return out
+
+
+@router.post("/api/auth/logout")
+async def logout(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    jti = getattr(user, "_session_jti", "")
+    if jti:
+        revoke_session_by_jti(db, jti)
+        await ws_manager.disconnect_session(jti)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AUTH_LOGOUT",
+        resource_type="session",
+        resource_id=jti or user.email,
+        details="User logged out and server-side session was revoked.",
+        request=request,
+    )
+    return {"status": "logged_out", "session_id": jti}
+
+
+@router.post("/api/auth/logout-all")
+async def logout_all(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    active_rows = (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .all()
+    )
+    revoked_count = revoke_all_user_sessions(db, user.id)
+    for row in active_rows:
+        await ws_manager.disconnect_session(row.jti)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AUTH_LOGOUT_ALL",
+        resource_type="session",
+        resource_id=str(user.id),
+        details=f"Revoked all active sessions (count={revoked_count}).",
+        request=request,
+    )
+    return {"status": "all_sessions_revoked", "revoked_count": revoked_count}
+
+
+@router.post("/api/auth/sessions/{jti}/revoke")
+async def revoke_specific_session(
+    jti: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    row = db.query(UserSession).filter(UserSession.jti == jti).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    if row.user_id != user.id and user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to revoke another user's session.",
+        )
+    revoke_session_by_jti(db, jti)
+    await ws_manager.disconnect_session(jti)
+    record_audit(
+        db,
+        actor_email=user.email,
+        actor_role=user.role,
+        action="AUTH_SESSION_REVOKED",
+        resource_type="session",
+        resource_id=jti,
+        details=f"Revoked session {jti} (owner_id={row.user_id}).",
+        request=request,
+    )
+    return {"status": "revoked", "session_id": jti}
 
 
 @router.get("/api/users/responders")

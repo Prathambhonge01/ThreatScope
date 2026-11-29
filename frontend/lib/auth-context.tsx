@@ -34,10 +34,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const existingToken = getStoredToken();
         if (existingToken) {
-          const me = await apiFetch<User>("/api/auth/me");
+          const info = await apiFetch<{ user: User; is_demo: boolean }>("/api/auth/session-info");
           if (!cancelled) {
-            setUser(me);
-            setIsDemoSession(localStorage.getItem("threatscope_demo_mode") === "1");
+            setUser(info.user);
+            setIsDemoSession(Boolean(info.is_demo));
+            if (info.is_demo) localStorage.setItem("threatscope_demo_mode", "1");
+            else localStorage.removeItem("threatscope_demo_mode");
           }
         } else if (!cancelled) {
           setUser(null);
@@ -104,6 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const token = getStoredToken();
+    if (token) {
+      void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    }
     localStorage.removeItem("threatscope_demo_mode");
     setStoredToken(null);
     setUser(null);

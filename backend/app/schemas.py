@@ -52,7 +52,23 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    session_id: Optional[str] = None
+    is_demo: bool = False
     user: UserOut
+
+
+class UserSessionOut(BaseModel):
+    jti: str
+    role: str
+    ip_address: str
+    user_agent: str
+    is_demo: bool
+    is_current: bool = False
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class EventIngestRequest(BaseModel):

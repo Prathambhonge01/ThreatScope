@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .auth import authenticate_ws_token
-from .config import get_settings
+from .config import enforce_production_configuration, get_settings
 from .database import Base, SessionLocal, engine, ensure_schema_columns
 from .routers import agent, auth_users, ml, operations, telemetry, workspaces
 from .seed import seed_database_async
@@ -21,9 +21,11 @@ logger = get_logger("threatscope.api")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if settings.IS_PRODUCTION and settings.uses_default_jwt_secret:
+    active_settings = get_settings()
+    enforce_production_configuration(active_settings)
+    if active_settings.IS_PRODUCTION and active_settings.uses_default_jwt_secret:
         logger.warning(
-            "Running in production mode with the default development JWT_SECRET. Configure a strong JWT_SECRET."
+            "Running in production preview with the default development JWT_SECRET. Configure a strong JWT_SECRET."
         )
     Base.metadata.create_all(bind=engine)
     ensure_schema_columns()
@@ -150,7 +152,15 @@ async def websocket_feed(websocket: WebSocket):
         await websocket.close(code=1008, reason="Authentication required")
         return
 
-    await ws_manager.connect(websocket)
+    connected = await ws_manager.connect(
+        websocket,
+        user_id=user.id,
+        email=user.email,
+        role=user.role,
+        jti=getattr(user, "_session_jti", ""),
+    )
+    if not connected:
+        return
     try:
         await websocket.send_json(
             {
@@ -159,6 +169,7 @@ async def websocket_feed(websocket: WebSocket):
                     "message": "ThreatScope Live SOC Telemetry Stream Active",
                     "user": user.email,
                     "role": user.role,
+                    "is_demo": bool(getattr(user, "_is_demo", False)),
                 },
             }
         )

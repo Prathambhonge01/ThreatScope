@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -13,9 +14,8 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .database import get_db
-from .models import AuditLog, User
+from .models import AuditLog, User, UserSession
 
-settings = get_settings()
 bearer_scheme = HTTPBearer(auto_error=False)
 argon2_hasher = PasswordHasher()
 
@@ -33,6 +33,12 @@ def _extract_client_ip(request: Optional[Request]) -> str:
         if first:
             return first
     return request.client.host if request.client else "unknown"
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
 def rate_limit(key_prefix: str, max_requests: int = 20, window_seconds: int = 60):
@@ -85,43 +91,128 @@ def verify_password(password: str, stored_hash: str) -> bool:
         return False
 
 
-def create_access_token(user: User) -> str:
+def create_user_session_token(
+    user: User,
+    db: Optional[Session] = None,
+    request: Optional[Request] = None,
+    *,
+    is_demo: bool = False,
+) -> tuple[str, str]:
+    """Issue a signed JWT with unique jti and persist a revocable UserSession row."""
+    cfg = get_settings()
     now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=cfg.ACCESS_TOKEN_EXPIRE_MINUTES)
+    jti = uuid.uuid4().hex
     payload = {
         "sub": str(user.id),
         "email": user.email,
         "role": user.role,
+        "jti": jti,
+        "is_demo": bool(is_demo),
         "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp()),
+        "exp": int(expires_at.timestamp()),
     }
-    return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+    token = jwt.encode(payload, cfg.JWT_SECRET, algorithm=cfg.JWT_ALGORITHM)
+
+    if db is not None:
+        ua = (request.headers.get("user-agent", "") if request else "")[:255]
+        session_row = UserSession(
+            jti=jti,
+            user_id=user.id,
+            role=user.role,
+            ip_address=_extract_client_ip(request),
+            user_agent=ua,
+            is_demo=bool(is_demo),
+            expires_at=expires_at,
+            created_at=now,
+        )
+        db.add(session_row)
+        db.commit()
+
+    return token, jti
+
+
+def create_access_token(
+    user: User,
+    db: Optional[Session] = None,
+    request: Optional[Request] = None,
+    *,
+    is_demo: bool = False,
+) -> str:
+    token, _ = create_user_session_token(user, db=db, request=request, is_demo=is_demo)
+    return token
 
 
 def decode_access_token(token: str) -> Optional[dict[str, Any]]:
     if not token:
         return None
+    cfg = get_settings()
     try:
         return jwt.decode(
             token,
-            settings.JWT_SECRET,
-            algorithms=[settings.JWT_ALGORITHM],
+            cfg.JWT_SECRET,
+            algorithms=[cfg.JWT_ALGORITHM],
         )
     except Exception:
         return None
 
 
+def _resolve_active_user_from_payload(payload: dict[str, Any], db: Session) -> Optional[User]:
+    try:
+        user_id = int(payload.get("sub", 0))
+    except (TypeError, ValueError):
+        return None
+
+    jti = payload.get("jti")
+    if jti:
+        session_row = db.query(UserSession).filter(UserSession.jti == str(jti)).first()
+        if session_row is not None:
+            if session_row.revoked_at is not None:
+                return None
+            exp = _as_utc(session_row.expires_at)
+            if exp is not None and exp <= datetime.now(timezone.utc):
+                return None
+
+    user = db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
+    if user is not None:
+        setattr(user, "_session_jti", str(jti) if jti else "")
+        setattr(user, "_is_demo", bool(payload.get("is_demo", False)))
+    return user
+
+
+def revoke_session_by_jti(db: Session, jti: str) -> Optional[UserSession]:
+    if not jti:
+        return None
+    row = db.query(UserSession).filter(UserSession.jti == jti).first()
+    if row and row.revoked_at is None:
+        row.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(row)
+    return row
+
+
+def revoke_all_user_sessions(db: Session, user_id: int) -> int:
+    now = datetime.now(timezone.utc)
+    rows = (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .all()
+    )
+    for row in rows:
+        row.revoked_at = now
+    if rows:
+        db.commit()
+    return len(rows)
+
+
 def authenticate_ws_token(token: Optional[str], db: Session) -> Optional[User]:
-    """Validates a WebSocket bearer token against active users."""
+    """Validates a WebSocket bearer token against active users and non-revoked sessions."""
     if not token:
         return None
     payload = decode_access_token(token)
     if not payload:
         return None
-    try:
-        user_id = int(payload.get("sub", 0))
-    except (TypeError, ValueError):
-        return None
-    return db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
+    return _resolve_active_user_from_payload(payload, db)
 
 
 def get_optional_user(
@@ -133,11 +224,7 @@ def get_optional_user(
     payload = decode_access_token(credentials.credentials)
     if not payload:
         return None
-    try:
-        user_id = int(payload.get("sub", 0))
-    except (TypeError, ValueError):
-        return None
-    return db.query(User).filter(User.id == user_id, User.is_active.is_(True)).first()
+    return _resolve_active_user_from_payload(payload, db)
 
 
 def get_current_user(user: Optional[User] = Depends(get_optional_user)) -> User:

@@ -148,12 +148,17 @@ def test_ml_api_rbac_untrained_train_predict_and_feedback(monkeypatch, tmp_path)
         assert "pr_auc" in rf_model["metrics"]
         assert rf_model["training_metadata"]["split"]["chronological_no_future_leakage"] is True
 
+        # Analyst cannot activate models (admin privilege separation)
+        assert client.post(f"/api/ml/models/{lr_model['id']}/activate", headers=analyst_headers).status_code == 403
+
+        admin_headers = _login(client, "admin@threatscope.io", "ThreatAdmin!2026")
+
         # Cannot promote unsupervised Isolation Forest as active supervised classifier
-        iso_act = client.post(f"/api/ml/models/{iso_model['id']}/activate", headers=analyst_headers)
+        iso_act = client.post(f"/api/ml/models/{iso_model['id']}/activate", headers=admin_headers)
         assert iso_act.status_code == 400
 
-        # Can switch active supervised classifier
-        lr_act = client.post(f"/api/ml/models/{lr_model['id']}/activate", headers=analyst_headers)
+        # Admin can switch active supervised classifier
+        lr_act = client.post(f"/api/ml/models/{lr_model['id']}/activate", headers=admin_headers)
         assert lr_act.status_code == 200
         assert lr_act.json()["is_active"] is True
 

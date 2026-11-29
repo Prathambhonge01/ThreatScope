@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user, record_audit, require_analyst
+from ..auth import get_current_user, record_audit, require_admin, require_analyst
 from ..database import get_db
 from ..ml.features import EXCLUDED_LEAKAGE_COLUMNS, FEATURE_NAMES
 from ..ml.inference import predict_telemetry
@@ -101,7 +101,7 @@ def activate_model(
     version_id: int,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_analyst),
+    current_user: User = Depends(require_admin),
 ):
     try:
         activated = activate_model_version(db, version_id)

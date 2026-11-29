@@ -485,7 +485,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Menu className="h-4 w-4" />
             </button>
             <ShieldCheck className="h-4 w-4 text-[#10B981] shrink-0" />
-            <span className="hidden md:inline">ThreatScope 2.0</span>
+            <span className="hidden md:inline">ThreatScope 3.0</span>
+            {isDemoSession && (
+              <span
+                title="Isolated demonstration session — not for production telemetry"
+                className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-semibold uppercase tracking-wider shrink-0"
+              >
+                DEMO
+              </span>
+            )}
             <span className="hidden md:inline text-[var(--text-muted)]">/</span>
             <span className="font-display font-semibold text-[var(--text-primary)] truncate">
               {currentLabel}

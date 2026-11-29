@@ -35,7 +35,7 @@ import { MLModelVersion, MLStatusResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export default function MLAnalyticsPage() {
-  const { canMutate } = useAuth();
+  const { canMutate, isAdmin } = useAuth();
   const { showToast } = useToast();
 
   const [statusData, setStatusData] = useState<MLStatusResponse | null>(null);
@@ -450,7 +450,7 @@ export default function MLAnalyticsPage() {
                               <span className="inline-flex items-center gap-1 text-emerald-300 font-medium">
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Active
                               </span>
-                            ) : m.task_type === "supervised_binary" && canMutate ? (
+                            ) : m.task_type === "supervised_binary" && isAdmin ? (
                               <Button
                                 size="sm"
                                 variant="secondary"
