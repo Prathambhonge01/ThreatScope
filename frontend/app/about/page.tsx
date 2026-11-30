@@ -1,9 +1,23 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowLeft, ExternalLink, GitBranch, User, GraduationCap } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 
 const GITHUB_URL = "https://github.com/Prathambhonge01/ThreatScope";
+
+const MILESTONES = [
+  { phase: "Phase 1", title: "Security Hardening & Foundation", commit: "8f2e855", summary: "Strict production config gate, JWT jti session revocation, RBAC, demo isolation, WS limits." },
+  { phase: "Phase 2", title: "Machine Learning Correctness", commit: "68d798e", summary: "Dataset quality/provenance, 16 leak-free features, chronological 3-way splits, SHA-256 bundles." },
+  { phase: "Phase 3", title: "Hybrid Detection Engine", commit: "b8ee4da", summary: "Deterministic rule + ML fusion with schema-mismatch skip and rule-only fallback." },
+  { phase: "Phase 4", title: "AI SOC Analyst 3.0", commit: "6060bca", summary: "Unicode Cf stripping, secret redaction, allowlisted tools, deterministic local fallback." },
+  { phase: "Phase 5", title: "Backend & Database Reliability", commit: "5d727f1", summary: "IntegrityError idempotency fallback, Celery error classification, multi-component health." },
+  { phase: "Phase 6–8", title: "Design System, Motion & Workspaces", commit: "e7f7111", summary: "DataTable/Badge primitives, custom dashboard widgets, saved event views, graph zoom/pan." },
+  { phase: "Phase 9", title: "ThreatScope Detection Lab", commit: "04226a6", summary: "Isolated synthetic & read-only historical replay evaluation with zero production DB writes." },
+  { phase: "Phase 10–12", title: "Performance, QA & Hardened Compose", commit: "693ae68", summary: "ML LRU bundle cache, GZipMiddleware, 38-test QA suite, internal Docker network & limits." },
+  { phase: "Phase 13–14", title: "Release Validation & Linux Infra CI", commit: "31d1089", summary: "Ubuntu 5-container Docker Compose CI (46364248172) + v3.0.0 release tag." },
+  { phase: "UI Polish", title: "Graphite Engineering Redesign", commit: "c342f5c", summary: "Replaced generic SaaS styling with #0D1117 Graphite tokens, /about, and /architecture." },
+];
 
 export default function AboutProjectPage() {
   return (
@@ -190,6 +204,82 @@ export default function AboutProjectPage() {
               <Link href="/architecture" className="text-[#58A6FF] hover:underline">
                 Architecture Page &rarr;
               </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* Genuine Development Milestones & Commit References */}
+        <section className="border border-[var(--border-default)] rounded-md bg-[var(--bg-card)] p-5 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+            Development Milestones &amp; Commit History
+          </h2>
+          <div className="ts-table-shell">
+            <table className="w-full text-left text-xs ts-tabular">
+              <thead className="border-b border-[var(--border-default)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-secondary)]">
+                <tr>
+                  <th className="px-3 py-2">Phase</th>
+                  <th className="px-3 py-2">Milestone</th>
+                  <th className="px-3 py-2">Commit</th>
+                  <th className="px-3 py-2">Engineering Summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {MILESTONES.map((m) => (
+                  <tr key={m.phase} className="ts-table-row">
+                    <td className="px-3 py-2 font-mono text-[var(--text-muted)] whitespace-nowrap">{m.phase}</td>
+                    <td className="px-3 py-2 font-medium text-[var(--text-primary)] whitespace-nowrap">{m.title}</td>
+                    <td className="px-3 py-2 font-mono">
+                      <a
+                        href={`${GITHUB_URL}/commit/${m.commit}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[#58A6FF] hover:underline"
+                      >
+                        {m.commit}
+                      </a>
+                    </td>
+                    <td className="px-3 py-2 text-[var(--text-secondary)]">{m.summary}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Before & After UI Engineering Comparison */}
+        <section className="border border-[var(--border-default)] rounded-md bg-[var(--bg-card)] p-5 space-y-3">
+          <div>
+            <h2 className="font-display text-sm font-semibold text-[var(--text-primary)]">
+              Interface Evolution: SaaS Template &rarr; Graphite Engineering
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Captured from live Vercel deployments before (`59fcfd7`) and after (`565f0a1`) removing glowing gradients and glassmorphism.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="border border-[var(--border-default)] rounded-md overflow-hidden bg-[var(--bg-inset)]">
+              <div className="px-3 py-1.5 border-b border-[var(--border-default)] font-mono text-[11px] text-[var(--text-muted)]">
+                Before — Midnight SaaS Landing (59fcfd7)
+              </div>
+              <Image
+                src="/screenshots/before-midnight-landing.png"
+                alt="Previous Midnight SaaS landing page design"
+                width={1440}
+                height={900}
+                className="w-full h-auto block"
+              />
+            </div>
+            <div className="border border-[var(--border-default)] rounded-md overflow-hidden bg-[var(--bg-inset)]">
+              <div className="px-3 py-1.5 border-b border-[var(--border-default)] font-mono text-[11px] text-[#3FB950]">
+                After — Graphite Engineering Landing (565f0a1)
+              </div>
+              <Image
+                src="/screenshots/after-graphite-landing.png"
+                alt="Graphite Engineering landing page design"
+                width={1440}
+                height={900}
+                className="w-full h-auto block"
+              />
             </div>
           </div>
         </section>

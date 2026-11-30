@@ -57,6 +57,7 @@ const GeoThreatMap = dynamic(
 );
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ToastProvider";
+import { PublicLandingPage } from "@/components/PublicLandingPage";
 
 const SEVERITY_BAR_COLORS: Record<string, string> = {
   critical: "#EF4444",
@@ -89,7 +90,7 @@ const WIDGET_LABELS: Record<DashboardWidgetId, string> = {
 const DASHBOARD_PREFS_KEY = "threatscope_dashboard_prefs_v1";
 
 export default function DashboardPage() {
-  const { canMutate } = useAuth();
+  const { user, canMutate } = useAuth();
   const { showToast } = useToast();
   const [data, setData] = useState<DashboardOverview | null>(null);
   const [hours, setHours] = useState<number>(24);
@@ -147,6 +148,7 @@ export default function DashboardPage() {
   };
 
   const fetchOverview = useCallback(async () => {
+    if (!user) return;
     try {
       const res = await apiFetch<DashboardOverview>(`/api/dashboard/overview?hours=${hours}`);
       if (
@@ -168,7 +170,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [hours, showToast]);
+  }, [hours, showToast, user]);
 
   const {
     intervalMs,
@@ -317,6 +319,11 @@ export default function DashboardPage() {
       hint: "Verified containment blocks confirmed by responder",
     },
   ];
+
+  // Clear stale error/loading when unauthenticated so public landing renders cleanly
+  if (!user) {
+    return <PublicLandingPage />;
+  }
 
   return (
     <div className="space-y-5">

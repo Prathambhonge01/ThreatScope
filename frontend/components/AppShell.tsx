@@ -43,7 +43,6 @@ import { cn, formatRelativeTime, severityBadgeClass } from "@/lib/utils";
 import { AlertItem, DashboardOverview, Incident, IPIntelligence, SecurityEvent, UserRole } from "@/lib/types";
 import { RoleBadge } from "@/components/Motion";
 import { BrandLogo } from "@/components/BrandLogo";
-import { PublicLandingPage } from "@/components/PublicLandingPage";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useUiPreferences } from "@/lib/ui-preferences";
 import { useToast } from "@/components/ToastProvider";
@@ -219,8 +218,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return <>{children}</>;
   }
 
-  if (!loading && !user && pathname === "/") {
-    return <PublicLandingPage />;
+  if (pathname === "/" && !user) {
+    return <>{children}</>;
   }
 
   if (loading || !user) {
