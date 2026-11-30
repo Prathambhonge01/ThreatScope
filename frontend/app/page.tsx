@@ -212,6 +212,10 @@ export default function DashboardPage() {
     return () => clearInterval(timer);
   }, [autoStream, canMutate, handleIngestRealLogs]);
 
+  if (!user) {
+    return <PublicLandingPage />;
+  }
+
   if (loading && !data) {
     return (
       <div className="space-y-5">
@@ -319,11 +323,6 @@ export default function DashboardPage() {
       hint: "Verified containment blocks confirmed by responder",
     },
   ];
-
-  // Clear stale error/loading when unauthenticated so public landing renders cleanly
-  if (!user) {
-    return <PublicLandingPage />;
-  }
 
   return (
     <div className="space-y-5">
