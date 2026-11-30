@@ -2,9 +2,15 @@
 
 All notable changes to ThreatScope are documented in this file.
 
-## [3.0.0] — 2026-11-29 (Phase 12: Deployment & Documentation — ThreatScope 3.0 Complete)
+## [3.0.0] — 2026-11-30 (Phases 12–14: Deployment, Release Validation & Linux Infra CI)
+
+### Added
+- `.github/workflows/infra-integration.yml` — Isolated `ubuntu-latest` Docker Compose integration workflow validating all 5 containers (`postgres`, `redis`, `api`, `worker`, `web`), Alembic migrations, Redis & Celery worker ping, authenticated `/ws/feed` WebSocket, ML training & hybrid detection, AI deterministic fallback, `pg_dump` backup/restore, and `docker stats`.
+- `FINAL_RELEASE_AUDIT.md` — Complete release validation ledger covering local runtime, Playwright 19-route/4-viewport audit, memory/latency measurements, and explicit infrastructure blockers on Windows.
 
 ### Changed
+- `backend/app/routers/telemetry.py` — Reduced Redis health-probe `socket_connect_timeout` and `socket_timeout` to `0.15s` without misrepresenting unreachable services as healthy.
+- `backend/app/config.py` & `frontend/components/BrandLogo.tsx` — Aligned runtime API `VERSION` (`3.0.0`) and UI brand badge (`3.0`).
 - `docker-compose.yml` — Added isolated `threatscope_internal` (`internal: true`) network for PostgreSQL and Redis, `127.0.0.1`-bound edge ports for `api` and `web`, `ALLOW_EXTERNAL_AI_PROVIDERS` and `JWT_SECRET` environment wiring, and 8 GB RAM-calibrated `mem_limit` / `cpus` caps across all 5 services.
 - `README.md` & `ARCHITECTURE.md` — Upgraded documentation to ThreatScope 3.0 (Hybrid Detection Engine, AI SOC Analyst 3.0, ThreatScope Detection Lab, Midnight Intelligence UI, Performance Optimizations, and Known Limitations & Scope Boundaries).
 

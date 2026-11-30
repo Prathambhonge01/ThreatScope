@@ -1,0 +1,120 @@
+name: ThreatScope 3.0 Infrastructure Integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "docker-compose.yml"
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/infra-integration.yml"
+
+jobs:
+  docker-compose-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      THREATSCOPE_ENV: production
+      ENABLE_DEMO_AUTH: "false"
+      ALLOW_EXTERNAL_AI_PROVIDERS: "false"
+      POSTGRES_USER: threatscope
+      POSTGRES_PASSWORD: threatscope_ci_test_password_2026
+      POSTGRES_DB: threatscope
+      JWT_SECRET: ci-only-non-production-jwt-secret-key-at-least-32-chars
+      CORS_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start all 5 Docker Compose services
+        run: |
+          T0=$(date +%s)
+          docker compose up --build -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health && curl -fsS http://127.0.0.1:3000/login >/dev/null; then
+              echo "Stack ready in $(( $(date +%s) - T0 ))s"
+              break
+            fi
+            sleep 3
+          done
+          docker compose ps
+          docker stats --no-stream
+
+      - name: Verify Alembic migrations & PostgreSQL persistence
+        run: |
+          docker compose exec -T api alembic heads
+          docker compose exec -T api alembic upgrade head
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"
+
+      - name: Verify Redis, Celery worker, API, WebSocket, ML & AI workflows
+        run: |
+          docker compose exec -T redis redis-cli ping
+          docker compose exec -T worker celery -A app.celery_app.celery_app inspect ping --timeout 5
+          python3 - << 'PY'
+          import asyncio, json, time, urllib.request, uuid
+          import websockets
+
+          BASE = "http://127.0.0.1:8000"
+          def req(path, method="GET", body=None, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              r = urllib.request.Request(
+                  f"{BASE}{path}",
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers=headers,
+                  method=method,
+              )
+              with urllib.request.urlopen(r, timeout=20) as resp:
+                  return json.loads(resp.read().decode())
+
+          admin = req("/api/auth/login", "POST", {"email": "admin@threatscope.io", "password": "ThreatAdmin!2026"})
+          tok = admin["access_token"]
+          health = req("/api/system/health", token=tok)
+          print("SYSTEM_HEALTH:", json.dumps(health["components"]))
+          assert health["components"]["database"]["status"] == "healthy"
+          assert health["components"]["redis"]["status"] == "healthy"
+          assert health["components"]["celery_worker"]["status"] == "healthy"
+
+          async def check_ws():
+              async with websockets.connect(f"ws://127.0.0.1:8000/ws/feed?token={tok}") as ws:
+                  await ws.send("ping")
+          asyncio.run(check_ws())
+
+          # ML train + predict + synthetic hybrid ingest + AI deterministic investigation
+          train = req("/api/ml/train", "POST", {"test_ratio": 0.25}, token=tok)
+          tag = uuid.uuid4().hex[:8]
+          ing = req("/api/events/ingest", "POST", {
+              "source_ip": "198.51.100.77",
+              "event_type": "privilege_escalation",
+              "username": "root",
+              "endpoint": f"sudo://ci-{tag}",
+              "data_origin": "synthetic",
+              "idempotency_key": f"ci-{tag}",
+          }, token=tok)
+          assert ing["event"]["detection_evidence"]["hybrid_assessment"]["mode"] == "hybrid_rule_plus_ml"
+          ai = req("/api/agent/investigate", "POST", {
+              "target_type": "alert",
+              "target_id": ing["alert"]["id"],
+              "analyst_question": "Summarize alert evidence.",
+          }, token=tok)
+          assert ai["draft_incident"]["provider_telemetry"]["privacy_mode"] == "deterministic_local"
+          print("ALL_CONTAINER_WORKFLOWS_OK")
+          PY
+
+      - name: Verify PostgreSQL backup & disposable recovery
+        run: |
+          docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > /tmp/ts_backup.sql
+          docker compose exec -T postgres createdb -U "$POSTGRES_USER" threatscope_restore_test
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d threatscope_restore_test < /tmp/ts_backup.sql >/dev/null
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d threatscope_restore_test -c "SELECT count(*) FROM users;"
+          docker compose exec -T postgres dropdb -U "$POSTGRES_USER" threatscope_restore_test
+          rm -f /tmp/ts_backup.sql
+
+      - name: Teardown containers
+        if: always()
+        run: docker compose down -v
+

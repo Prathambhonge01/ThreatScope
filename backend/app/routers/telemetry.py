@@ -635,7 +635,11 @@ def _cached_redis_status() -> str:
     if settings.REDIS_URL:
         try:
             import redis
-            client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=0.5)
+            client = redis.Redis.from_url(
+                settings.REDIS_URL,
+                socket_connect_timeout=0.15,
+                socket_timeout=0.15,
+            )
             status = "connected" if client.ping() else "unreachable"
         except Exception:
             status = "unreachable"

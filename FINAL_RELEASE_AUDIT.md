@@ -1,11 +1,11 @@
 # ThreatScope 3.0 — Final Release Validation Audit
 
 **Audit Date**: 2026-11-30  
-**Baseline Commit**: `693ae68` (Phases 1–12) + Phase 13 validation fixes  
-**Auditor**: Phase 13 Release Validation Suite  
-**Release Verdict**: **CONDITIONAL RELEASE CANDIDATE (Local/Vercel Verified; Multi-Container Docker/PostgreSQL/Redis/Celery Runtime Unverified on This Host)**
+**Baseline Commit**: `693ae68` (Phases 1–12) + Phase 13 (`129d97e`) + Phase 14 infrastructure CI & health-probe optimization  
+**Auditor**: Phase 13–14 Release Validation Suite  
+**Release Verdict**: **CONDITIONAL RELEASE CANDIDATE (Local/Vercel Verified; Multi-Container Docker/PostgreSQL/Redis/Celery Runtime Deferred to `.github/workflows/infra-integration.yml` on Linux)**
 
-> **Honesty & Non-Fabrication Notice**: Every pass, metric, latency, and failure recorded below reflects actual commands executed during Phase 13. Checks that could not run on this Windows host (Docker Compose, live PostgreSQL, live Redis, live Celery worker) are explicitly marked **BLOCKED / NOT EXECUTED**.
+> **Honesty & Non-Fabrication Notice**: Every pass, metric, latency, and failure recorded below reflects actual commands executed during Phases 13–14. Checks that could not run on this Windows host (Docker Compose, live PostgreSQL, live Redis, live Celery worker) are explicitly marked **BLOCKED / NOT EXECUTED LOCALLY**, and an isolated Linux GitHub Actions workflow ([infra-integration.yml](file:///c:/Users/prath/ThreatScope/.github/workflows/infra-integration.yml)) has been added to execute them on `ubuntu-latest`.
 
 ---
 
@@ -68,15 +68,17 @@ Audited all **19 authenticated routes** via headless Microsoft Edge (`playwright
   - Combined local runtime footprint: **`105.0 MB` RSS** (well within 8 GB RAM target).
 - **Live API Latency (single-request local SQLite)**:
   - Fast workspace endpoints (`/api/lab/fixtures`, `/api/rules`, `/api/intel/geo`, `/api/events`, `/api/alerts`, `/api/mitre/matrix`, `/api/hunting/graph`, `/api/collectors`, `/api/incidents`, `/api/ml/status`, `/api/reports/summary`, `/api/assets`, `/api/dashboard/overview`): **`14.20 ms` – `228.07 ms`**.
-  - `/api/system/health` (cold probe when Redis unreachable): **`1368.10 ms`** (dominated by Redis TCP connect timeout before TTL cache kicks in).
+  - `/api/system/health` (cold probe when Redis unreachable): **`1258.11 ms`** total (`1221.4 ms` one-time cold `import redis` + `396.5 ms` unreachable ping after Phase 14 `0.15s` `socket_connect_timeout` / `socket_timeout` optimization; cached thereafter for TTL).
 - **Playwright Full Page Load (`networkidle` + 600ms settle)**: **`1534 ms` – `4027 ms`** across all 19 routes.
 
 ---
 
-## 5. Defects Found & Fixed During Phase 13
+## 5. Defects Found & Fixed During Phases 13–14
 
 1. **Stale Version Badge in Login/Sidebar (`frontend/components/BrandLogo.tsx`)**: Displayed `"2.0"` instead of `"3.0"`. **Fixed** to `"3.0"`.
 2. **Stale API Version String (`backend/app/config.py`)**: `Settings.VERSION` still reported `"3.0.0-alpha.1"`. **Fixed** to `"3.0.0"`.
+3. **Cold Redis Health-Probe Timeout (`backend/app/routers/telemetry.py`)**: Reduced `socket_connect_timeout` and `socket_timeout` to `0.15s` (dropping unreachable TCP probe overhead to `396.5 ms` while accurately reporting `redis: unavailable` and `celery_worker: unavailable`).
+4. **Linux Infrastructure CI Workflow (`.github/workflows/infra-integration.yml`)**: Added isolated `ubuntu-latest` Docker Compose workflow to verify all 5 containers, PostgreSQL migrations & backup/restore, Redis, Celery worker ping, authenticated WebSocket, ML training/hybrid detection, AI deterministic fallback, and `docker stats`.
 
 ---
 
@@ -97,3 +99,4 @@ Audited all **19 authenticated routes** via headless Microsoft Edge (`playwright
 - **Known Limitations**:
   - Offline GeoIP enrichment uses local cached heuristics (approximate city/country only).
   - External LLM providers (`OPENAI_API_KEY` / `OLLAMA_BASE_URL`) remain disabled by default (`ALLOW_EXTERNAL_AI_PROVIDERS=false`).
+

@@ -113,10 +113,11 @@
 - **Known Limitations**:
   - Live browser Playwright visual/accessibility DOM audits and live external LLM/Redis-broker integration tests were not executed in the offline CI environment; all API contracts, auth gates, ML integrity, AI guardrails, and isolated lab invariants passed deterministically.
 
-## Phase 12 — Deployment & Documentation (2026-11-29)
-- **Alembic Migration Check**: `alembic heads` -> `0001_initial (head)`; `alembic current` executed cleanly.
-- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **38 passed, 0 failed, 0 skipped, 1 warning** (`59.16s`).
+## Phase 12–14 — Deployment, Release Audit & Linux Infra CI (2026-11-30)
+- **Alembic Migration Check**: `alembic heads` -> `0001_initial (head)`; fresh-DB `alembic upgrade head` created 16 tables and preserved existing rows across idempotent re-runs.
+- **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **38 passed, 0 failed, 0 skipped, 1 warning** (`111.13s`; remaining `StarletteDeprecationWarning` originates inside third-party `fastapi/testclient.py`).
 - **Frontend (`npx tsc --noEmit`, `npm run lint`, `npm run build`)**: **0 TypeScript errors**, **0 ESLint errors/warnings**, **25/25 routes built** cleanly.
+- **Playwright UI & Accessibility Audit (Edge headless)**: **19/19 routes** (`0` console/page errors, `0 px` horizontal overflow across Desktop/Laptop/Tablet/Mobile, Light/Dark themes, Visual Modes, `prefers-reduced-motion`, `Ctrl+K` shortcut).
 - **Known Limitations**:
-  - Multi-container `docker compose up --build -d` runtime smoke check was not executed inside this Windows workspace session; Compose networking, resource limits, and healthchecks were validated statically in `docker-compose.yml`.
+  - Multi-container `docker compose up --build -d`, live PostgreSQL, live Redis, and live Celery checks could not execute on this Windows host (no Docker/WSL2); `.github/workflows/infra-integration.yml` was added to run these checks on `ubuntu-latest`. Verdict remains **CONDITIONAL RELEASE CANDIDATE** until that workflow passes.
 

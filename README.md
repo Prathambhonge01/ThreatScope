@@ -133,7 +133,7 @@ npm run build
 
 ## Deployment & Operations
 
-- **Docker Compose**: `docker compose up --build -d` runs PostgreSQL 16, Redis 7, FastAPI API, Celery worker, and Next.js web frontend on an isolated `threatscope_internal` network with `no-new-privileges`, `127.0.0.1`-bound edge ports, and 8 GB RAM-calibrated resource limits (~3.3 GB combined ceiling across all 5 services).
+- **Docker Compose**: `docker compose up --build -d` runs PostgreSQL 16, Redis 7, FastAPI API, Celery worker, and Next.js web frontend on an isolated `threatscope_internal` network with `no-new-privileges`, `127.0.0.1`-bound edge ports, and 8 GB RAM-calibrated resource limits (~3.3 GB combined ceiling across all 5 services). Automated via `.github/workflows/infra-integration.yml` on `ubuntu-latest`.
 - **Render + Vercel**: Deploy `backend/` via `render.yaml` and `frontend/` on Vercel via `vercel.json`.
 - See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the production security checklist, PostgreSQL backup/restore commands, Alembic migrations, ML artifact recovery, and dependency audit procedures.
 
