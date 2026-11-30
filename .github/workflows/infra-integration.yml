@@ -10,6 +10,9 @@ on:
       - "frontend/**"
       - ".github/workflows/infra-integration.yml"
 
+permissions:
+  contents: read
+
 jobs:
   docker-compose-integration:
     runs-on: ubuntu-latest
