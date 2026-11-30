@@ -1,21 +1,37 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+
 # Python / FastAPI
 backend/.venv/
-backend/**/__pycache__/
-backend/*.db
-backend/*.sqlite*
-backend/.env
+.venv/
+**/__pycache__/
+*.pyc
+*.db
+*.sqlite*
+.pytest_cache/
 backend/.pytest_cache/
 backend/ml_artifacts/
+ml_artifacts/
 
 # Next.js / Node
 frontend/node_modules/
+node_modules/
 frontend/.next/
-frontend/.env*.local
 frontend/out/
+coverage/
+playwright-report/
+test-results/
 
-# OS / IDE
+# OS / IDE / Logs
 .DS_Store
 Thumbs.db
 *.log
 !backend/data/*.log
-

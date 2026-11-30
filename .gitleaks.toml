@@ -1,0 +1,10 @@
+title = "ThreatScope Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic test fixture in Phase 4 AI secret-redaction unit test (not a real credential)"
+paths = [
+  '''backend/tests/test_phase4_ai_eval\.py''',
+]
