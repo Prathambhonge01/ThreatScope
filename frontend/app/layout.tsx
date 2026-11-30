@@ -23,8 +23,32 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://threatscope-ashy.vercel.app"),
   title: "ThreatScope 3.0 — AI-Powered Cybersecurity Command Center",
-  description: "Real-time security monitoring, ML threat detection, and evidence-grounded AI investigations.",
+  description:
+    "Hybrid deterministic + machine learning threat detection, isolated Detection Lab, and evidence-grounded AI SOC investigations.",
+  keywords: [
+    "ThreatScope",
+    "SOC Platform",
+    "Cybersecurity",
+    "Machine Learning Detection",
+    "AI SOC Analyst",
+    "MITRE ATT&CK",
+    "SIEM",
+  ],
+  openGraph: {
+    title: "ThreatScope 3.0 — AI-Powered Cybersecurity Command Center",
+    description:
+      "Hybrid rule + ML threat detection, isolated Detection Lab, and evidence-grounded AI SOC Analyst.",
+    type: "website",
+    siteName: "ThreatScope 3.0",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ThreatScope 3.0 — AI-Powered Cybersecurity Command Center",
+    description:
+      "Hybrid rule + ML threat detection, isolated Detection Lab, and evidence-grounded AI SOC Analyst.",
+  },
   icons: {
     icon: "/favicon.svg",
   },

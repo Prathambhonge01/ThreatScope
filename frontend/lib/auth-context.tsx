@@ -1,12 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { apiFetch, getStoredToken, setStoredToken } from "./api";
 import { User, UserRole } from "./types";
 
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
+  authError: string | null;
+  retrySession: () => void;
   isDemoSession: boolean;
   canMutate: boolean;
   isAdmin: boolean;
@@ -26,41 +28,69 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isDemoSession, setIsDemoSession] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const existingToken = getStoredToken();
-        if (existingToken) {
-          const info = await apiFetch<{ user: User; is_demo: boolean }>("/api/auth/session-info");
-          if (!cancelled) {
-            setUser(info.user);
-            setIsDemoSession(Boolean(info.is_demo));
-            if (info.is_demo) localStorage.setItem("threatscope_demo_mode", "1");
-            else localStorage.removeItem("threatscope_demo_mode");
-          }
-        } else if (!cancelled) {
-          setUser(null);
-        }
-      } catch {
-        setStoredToken(null);
-        localStorage.removeItem("threatscope_demo_mode");
-        if (!cancelled) {
-          setUser(null);
-          setIsDemoSession(false);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+  const verifySession = useCallback(async (signal?: AbortSignal) => {
+    await Promise.resolve();
+    if (signal?.aborted) return;
+    const timeoutId = setTimeout(() => {
+      if (!signal?.aborted) {
+        setAuthError("Session verification timed out. You can retry or sign in again.");
+        setLoading(false);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    }, 8000);
+
+    try {
+      const existingToken = getStoredToken();
+      if (existingToken) {
+        const info = await apiFetch<{ user: User; is_demo: boolean }>("/api/auth/session-info", {
+          signal,
+        });
+        if (!signal?.aborted) {
+          setUser(info.user);
+          setIsDemoSession(Boolean(info.is_demo));
+          if (info.is_demo) localStorage.setItem("threatscope_demo_mode", "1");
+          else localStorage.removeItem("threatscope_demo_mode");
+        }
+      } else if (!signal?.aborted) {
+        setUser(null);
+        setIsDemoSession(false);
+      }
+    } catch (err) {
+      if (signal?.aborted) return;
+      const msg = err instanceof Error ? err.message : "Session verification failed";
+      setStoredToken(null);
+      localStorage.removeItem("threatscope_demo_mode");
+      setUser(null);
+      setIsDemoSession(false);
+      if (msg && !msg.toLowerCase().includes("401")) {
+        setAuthError(msg);
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void verifySession(controller.signal);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [verifySession]);
+
+  const retrySession = useCallback(() => {
+    setLoading(true);
+    setAuthError(null);
+    void verifySession();
+  }, [verifySession]);
 
   const login = async (email: string, password: string, expectedRole?: UserRole) => {
     const res = await apiFetch<{ access_token: string; user: User }>("/api/auth/login", {
@@ -124,6 +154,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         loading,
+        authError,
+        retrySession,
         isDemoSession,
         canMutate,
         isAdmin,

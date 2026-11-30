@@ -43,6 +43,7 @@ import { cn, formatRelativeTime, severityBadgeClass } from "@/lib/utils";
 import { AlertItem, DashboardOverview, Incident, IPIntelligence, SecurityEvent, UserRole } from "@/lib/types";
 import { RoleBadge } from "@/components/Motion";
 import { BrandLogo } from "@/components/BrandLogo";
+import { PublicLandingPage } from "@/components/PublicLandingPage";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useUiPreferences } from "@/lib/ui-preferences";
 import { useToast } from "@/components/ToastProvider";
@@ -87,7 +88,7 @@ interface SearchResults {
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, isDemoSession, switchDemoRole, logout } = useAuth();
+  const { user, loading, authError, retrySession, isDemoSession, switchDemoRole, logout } = useAuth();
   const { theme, toggleTheme } = useUiPreferences();
   const { showToast } = useToast();
 
@@ -104,7 +105,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!loading && !user && pathname !== "/login") {
+    if (!loading && !user && pathname !== "/login" && pathname !== "/") {
       router.replace("/login");
     }
   }, [loading, user, pathname, router]);
@@ -217,21 +218,52 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return <>{children}</>;
   }
 
+  if (!loading && !user && pathname === "/") {
+    return <PublicLandingPage />;
+  }
+
   if (loading || !user) {
     return (
       <div className="min-h-screen bg-[var(--bg-canvas)] ts-command-bg flex items-center justify-center p-6">
-        <div className="ts-card px-6 py-5 flex items-center gap-3.5 animate-fade-up">
-          <div className="h-10 w-10 rounded-xl bg-[#0B1120] border border-[#243247] flex items-center justify-center text-[#00D9FF]">
-            <ShieldAlert className="h-5 w-5 animate-pulse" />
-          </div>
-          <div>
-            <div className="font-display text-sm font-bold text-[var(--text-primary)]">
-              ThreatScope 2.0
+        <div className="ts-glass rounded-2xl px-6 py-5 max-w-md w-full space-y-3 animate-fade-up">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-xl bg-[#0B1120] border border-[#243247] flex items-center justify-center text-[#00D9FF] shrink-0">
+              <ShieldAlert className={loading ? "h-5 w-5 animate-pulse" : "h-5 w-5"} />
             </div>
-            <div className="text-xs text-[var(--text-secondary)]">
-              {loading ? "Authenticating SOC session..." : "Redirecting to role login..."}
+            <div className="min-w-0">
+              <div className="font-display text-sm font-bold text-[var(--text-primary)]">
+                ThreatScope 3.0
+              </div>
+              <div className="text-xs text-[var(--text-secondary)]">
+                {loading
+                  ? "Authenticating SOC session..."
+                  : authError
+                  ? "Session verification interrupted."
+                  : "Redirecting to role login..."}
+              </div>
             </div>
           </div>
+
+          {authError && (
+            <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200 space-y-2">
+              <div>{authError}</div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={retrySession}
+                  className="px-2.5 py-1 rounded-lg bg-[#00D9FF]/15 text-[#00D9FF] border border-[#00D9FF]/35 font-medium cursor-pointer"
+                >
+                  Retry Session
+                </button>
+                <Link
+                  href="/login"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-default)] font-medium"
+                >
+                  Sign In
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
