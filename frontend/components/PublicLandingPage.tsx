@@ -162,7 +162,7 @@ export const PublicLandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] ts-command-bg">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ts-command-bg">
       {/* Public Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -173,7 +173,7 @@ export const PublicLandingPage: React.FC = () => {
             </Badge>
           </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs text-[var(--text-secondary)]">
+          <nav className="hidden lg:flex items-center gap-6 text-xs text-[var(--text-secondary)]">
             <a href="#capabilities" className="hover:text-[var(--text-primary)] transition-colors">
               Capabilities
             </a>

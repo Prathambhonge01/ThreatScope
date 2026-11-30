@@ -59,6 +59,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-theme="dark"
+      suppressHydrationWarning
       className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full antialiased dark ts-effects-enabled`}
     >
       <body className="min-h-full bg-[var(--bg-canvas)] text-[var(--text-primary)] selection:bg-[#00D9FF]/25 selection:text-white">
