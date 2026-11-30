@@ -13,7 +13,7 @@ class ConfigurationError(RuntimeError):
 
 class Settings:
     PROJECT_NAME: str = "ThreatScope"
-    VERSION: str = "3.0.0-alpha.1"
+    VERSION: str = "3.0.0"
     TAGLINE: str = "See threats. Understand risks. Stay protected."
 
     def __init__(self) -> None:
