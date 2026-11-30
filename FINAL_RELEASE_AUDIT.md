@@ -1,23 +1,25 @@
 # ThreatScope 3.0 — Final Release Validation Audit
 
 **Audit Date**: 2026-11-30  
-**Baseline Commit**: `693ae68` (Phases 1–12) + Phase 13 (`129d97e`) + Phase 14 infrastructure CI & health-probe optimization  
+**Release Commit**: `a3e0da2` (following Phases 1–14)  
 **Auditor**: Phase 13–14 Release Validation Suite  
-**Release Verdict**: **CONDITIONAL RELEASE CANDIDATE (Local/Vercel Verified; Multi-Container Docker/PostgreSQL/Redis/Celery Runtime Deferred to `.github/workflows/infra-integration.yml` on Linux)**
+**Release Verdict**: **RELEASE READY (`v3.0.0`) — Verified Locally + on `ubuntu-latest` via `ThreatScope CI` (`46364248110`) & `ThreatScope 3.0 Infrastructure Integration` (`46364248172`)**
 
-> **Honesty & Non-Fabrication Notice**: Every pass, metric, latency, and failure recorded below reflects actual commands executed during Phases 13–14. Checks that could not run on this Windows host (Docker Compose, live PostgreSQL, live Redis, live Celery worker) are explicitly marked **BLOCKED / NOT EXECUTED LOCALLY**, and an isolated Linux GitHub Actions workflow ([infra-integration.yml](file:///c:/Users/prath/ThreatScope/.github/workflows/infra-integration.yml)) has been added to execute them on `ubuntu-latest`.
+> **Verification Notice**: Every pass, metric, and workflow run recorded below reflects actual executed commands and observed GitHub Actions results.
 
 ---
 
-## 1. Runtime Validation & Blockers
+## 1. Runtime & Container Infrastructure Validation
 
-### Confirmed Environment Blockers (Not Executed)
-| Component | Status | Blocker Details |
+### Verified on `ubuntu-latest` (GitHub Actions Run `46364248172` — `completed` / `success`)
+| Component | Status | Verification Summary |
 |---|---|---|
-| Docker / Docker Compose (5 containers) | **BLOCKED** | `docker` CLI, Docker Desktop (`C:\Program Files\Docker\Docker\resources\bin\docker.exe`), and WSL2 are not installed on this Windows host. |
-| Live PostgreSQL 16 connectivity | **BLOCKED** | No local `psql` / PostgreSQL server or Docker container available on this host. |
-| Live Redis 7 connectivity | **BLOCKED** | No local `redis-server` or Docker container available on this host (`/api/system/health` accurately reported `redis: unavailable`). |
-| Live Celery worker execution | **BLOCKED** | Depends on Redis broker (`/api/system/health` accurately reported `celery_worker: unavailable`). |
+| Docker Compose (5 containers: `postgres`, `redis`, `api`, `worker`, `web`) | **PASSED** | Built and started cleanly in production mode (`THREATSCOPE_ENV=production`, `ENABLE_DEMO_AUTH=false`). |
+| PostgreSQL 16 connectivity, Alembic & persistence | **PASSED** | `alembic heads`, `alembic upgrade head`, and `psql \dt` succeeded inside the live stack. |
+| PostgreSQL backup & disposable recovery | **PASSED** | `pg_dump` -> `createdb threatscope_restore_test` -> `psql` restore -> `SELECT count(*) FROM users` -> `dropdb` succeeded. |
+| Redis 7 connectivity | **PASSED** | `redis-cli ping` returned `PONG`; `/api/system/health` reported `redis: healthy`. |
+| Celery worker startup & task execution | **PASSED** | `celery inspect ping` and `worker_ping_task.delay().get(timeout=15)` returned `status: "ok"`; `/api/system/health` reported `celery_worker: healthy`. |
+| Containerized WebSocket, ML & AI workflows | **PASSED** | Authenticated `/ws/feed`, `POST /api/ml/train`, `POST /api/events/ingest` (`hybrid_rule_plus_ml`), and `POST /api/agent/investigate` (`deterministic_local`) all passed inside the containerized stack. |
 
 ### Executed Local Runtime & Migration Checks
 - **Alembic Fresh-DB Migration & Data Preservation**: **PASSED**

@@ -118,6 +118,8 @@
 - **Backend (`.\.venv\Scripts\python.exe -u -m pytest -v --tb=short`)**: **38 passed, 0 failed, 0 skipped, 1 warning** (`111.13s`; remaining `StarletteDeprecationWarning` originates inside third-party `fastapi/testclient.py`).
 - **Frontend (`npx tsc --noEmit`, `npm run lint`, `npm run build`)**: **0 TypeScript errors**, **0 ESLint errors/warnings**, **25/25 routes built** cleanly.
 - **Playwright UI & Accessibility Audit (Edge headless)**: **19/19 routes** (`0` console/page errors, `0 px` horizontal overflow across Desktop/Laptop/Tablet/Mobile, Light/Dark themes, Visual Modes, `prefers-reduced-motion`, `Ctrl+K` shortcut).
+- **GitHub Actions `ubuntu-latest` CI (`ThreatScope CI` Run `46364248110`)**: **SUCCESS** (Alembic fresh-DB migration, 38/38 `pytest`, ESLint, TypeScript, Next.js build).
+- **GitHub Actions `ubuntu-latest` 5-Container Infra (`ThreatScope 3.0 Infrastructure Integration` Run `46364248172`)**: **SUCCESS** (5 Docker Compose containers, PostgreSQL 16 + `pg_dump`/restore, Redis 7, Celery `worker_ping_task`, `/ws/feed`, ML training & hybrid detection, AI deterministic fallback).
 - **Known Limitations**:
-  - Multi-container `docker compose up --build -d`, live PostgreSQL, live Redis, and live Celery checks could not execute on this Windows host (no Docker/WSL2); `.github/workflows/infra-integration.yml` was added to run these checks on `ubuntu-latest`. Verdict remains **CONDITIONAL RELEASE CANDIDATE** until that workflow passes.
+  - Offline GeoIP enrichment uses local cached heuristics (approximate city/country only); external LLM providers remain disabled by default (`ALLOW_EXTERNAL_AI_PROVIDERS=false`).
 
