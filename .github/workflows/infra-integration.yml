@@ -53,9 +53,14 @@ jobs:
         run: |
           docker compose exec -T redis redis-cli ping
           docker compose exec -T worker celery -A app.celery_app.celery_app inspect ping --timeout 5
-          python3 - << 'PY'
+          docker compose exec -T api python - << 'PY'
           import asyncio, json, time, urllib.request, uuid
           import websockets
+          from app.celery_app import worker_ping_task
+
+          ping_res = worker_ping_task.delay().get(timeout=15)
+          print("CELERY_TASK_PING:", ping_res)
+          assert ping_res["status"] == "ok"
 
           BASE = "http://127.0.0.1:8000"
           def req(path, method="GET", body=None, token=None):
@@ -85,7 +90,7 @@ jobs:
           asyncio.run(check_ws())
 
           # ML train + predict + synthetic hybrid ingest + AI deterministic investigation
-          train = req("/api/ml/train", "POST", {"test_ratio": 0.25}, token=tok)
+          req("/api/ml/train", "POST", {"test_ratio": 0.25}, token=tok)
           tag = uuid.uuid4().hex[:8]
           ing = req("/api/events/ingest", "POST", {
               "source_ip": "198.51.100.77",

@@ -58,6 +58,20 @@ def test_ai_analyst_v2_streaming_guardrails_mitre_and_feedback():
         assert len(rb_res.json()) >= 5
 
         alerts = client.get("/api/alerts?limit=5", headers=analyst_headers).json()
+        if not alerts:
+            ing = client.post(
+                "/api/events/ingest",
+                json={
+                    "source_ip": "198.51.100.77",
+                    "event_type": "privilege_escalation",
+                    "username": "root",
+                    "endpoint": "sudo://ai-test",
+                    "data_origin": "synthetic",
+                },
+                headers=analyst_headers,
+            )
+            assert ing.status_code == 200, ing.text
+            alerts = client.get("/api/alerts?limit=5", headers=analyst_headers).json()
         assert len(alerts) > 0
         alert_id = alerts[0]["id"]
 
