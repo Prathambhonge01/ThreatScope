@@ -5,22 +5,22 @@ import { BrandLogo } from "@/components/BrandLogo";
 
 export default function ArchitecturePage() {
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <header className="border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
             <Link href="/">
               <BrandLogo />
             </Link>
-            <span className="font-mono text-[11px] px-2 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
+            <span className="hidden sm:inline-block font-mono text-[11px] px-2 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               Architecture
             </span>
           </div>
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 sm:gap-3 text-xs shrink-0">
             <Link href="/" className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:text-[#58A6FF]">
-              <ArrowLeft className="h-3.5 w-3.5" /> Overview
+              <ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Overview</span>
             </Link>
-            <Link href="/about" className="text-[var(--text-secondary)] hover:text-[#58A6FF]">
+            <Link href="/about" className="hidden sm:inline text-[var(--text-secondary)] hover:text-[#58A6FF]">
               About
             </Link>
             <Link
