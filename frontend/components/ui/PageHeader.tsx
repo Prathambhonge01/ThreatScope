@@ -25,7 +25,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   return (
     <div
       className={cn(
-        glass ? "ts-glass rounded-[0.875rem]" : "ts-card",
+        glass ? "ts-card" : "ts-card",
         "p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4",
         className
       )}

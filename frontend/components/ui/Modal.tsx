@@ -52,11 +52,11 @@ export const Modal: React.FC<ModalProps> = ({
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            initial={{ opacity: 0, scale: 0.98, y: 4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 8 }}
-            transition={{ duration: 0.2 }}
-            className={cn("w-full ts-glass rounded-2xl p-6 space-y-4 shadow-2xl my-8", maxWidth)}
+            exit={{ opacity: 0, scale: 0.98, y: 4 }}
+            transition={{ duration: 0.16 }}
+            className={cn("w-full ts-card rounded-lg p-6 space-y-4 shadow-xl my-8", maxWidth)}
           >
             <div className="flex items-start justify-between gap-3">
               <div>

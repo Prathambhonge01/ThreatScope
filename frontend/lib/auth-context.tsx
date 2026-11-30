@@ -138,7 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = () => {
     const token = getStoredToken();
     if (token) {
-      void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      void apiFetch("/api/auth/logout", { method: "POST" }).catch(() => { });
     }
     localStorage.removeItem("threatscope_demo_mode");
     setStoredToken(null);

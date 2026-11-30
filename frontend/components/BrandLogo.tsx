@@ -41,7 +41,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ compact = false, className
         <div className="min-w-0">
           <div className="font-display font-bold text-sm tracking-tight text-[var(--text-primary)] flex items-center gap-1.5">
             <span>ThreatScope</span>
-            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[#162033] text-[#00D9FF] border border-[#243247]">
+            <span className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[#58A6FF] border border-[var(--border-default)]">
               3.0
             </span>
           </div>

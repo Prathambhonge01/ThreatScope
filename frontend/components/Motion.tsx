@@ -5,7 +5,6 @@ import { RefreshCw, Shield, ShieldAlert, Eye, Bot } from "lucide-react";
 import { SYNC_OPTIONS } from "@/lib/use-auto-refresh";
 import { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useUiPreferences } from "@/lib/ui-preferences";
 
 /**
  * Standardized ThreatScope 3.0 motion timing & easing tokens.
@@ -157,18 +156,13 @@ export const AutoSyncBar: React.FC<{
 }) => {
   const active = intervalMs > 0;
   return (
-    <div className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-default)] px-2.5 py-1.5 text-[11px]">
-      <span className="relative flex h-2 w-2">
-        {active && (
-          <span className="live-sonar absolute inline-flex h-full w-full rounded-full bg-[#10B981]" />
+    <div className="inline-flex items-center gap-2 rounded-md bg-[var(--bg-inset)] border border-[var(--border-default)] px-2.5 py-1.5 text-[11px]">
+      <span
+        className={cn(
+          "inline-flex rounded-full h-2 w-2",
+          active ? "bg-[#3FB950]" : "bg-[var(--text-muted)]"
         )}
-        <span
-          className={cn(
-            "relative inline-flex rounded-full h-2 w-2",
-            active ? "bg-[#10B981]" : "bg-[var(--text-muted)]"
-          )}
-        />
-      </span>
+      />
 
       <span className="font-mono text-[var(--text-secondary)] hidden sm:inline">
         {isSyncing
@@ -267,74 +261,54 @@ export const PostureGauge: React.FC<{ score: number }> = ({ score }) => {
 
 export type AiOrbState = "idle" | "analyzing" | "streaming" | "verified" | "error";
 
-const AI_ORB_STYLES: Record<AiOrbState, { gradient: string; ring: string; label: string }> = {
+const AI_ORB_STYLES: Record<AiOrbState, { tone: string; label: string }> = {
   idle: {
-    gradient: "from-[#8B5CF6]/85 to-[#3B82F6]/85 shadow-[0_0_12px_rgba(139,92,246,0.25)]",
-    ring: "border-[#8B5CF6]/30",
+    tone: "bg-[var(--bg-elevated)] border-[#A78BFA]/40 text-[#A78BFA]",
     label: "AI Analyst idle",
   },
   analyzing: {
-    gradient: "from-[#8B5CF6] to-[#00D9FF] shadow-[0_0_22px_rgba(139,92,246,0.5)]",
-    ring: "border-[#00D9FF]/55",
-    label: "AI Analyst analyzing telemetry",
+    tone: "bg-[#6D28D9]/20 border-[#A78BFA]/60 text-[#C4B5FD]",
+    label: "AI Analyst running",
   },
   streaming: {
-    gradient: "from-[#00D9FF] to-[#8B5CF6] shadow-[0_0_24px_rgba(0,217,255,0.55)]",
-    ring: "border-[#00D9FF]/65",
-    label: "AI Analyst streaming tool evidence",
+    tone: "bg-[#1F6FEB]/20 border-[#58A6FF]/60 text-[#58A6FF]",
+    label: "AI Analyst streaming evidence",
   },
   verified: {
-    gradient: "from-[#10B981] to-[#00D9FF] shadow-[0_0_16px_rgba(16,185,129,0.4)]",
-    ring: "border-[#10B981]/50",
+    tone: "bg-[#3FB950]/15 border-[#3FB950]/50 text-[#3FB950]",
     label: "AI investigation verified",
   },
   error: {
-    gradient: "from-[#EF4444] to-[#F59E0B] shadow-[0_0_16px_rgba(239,68,68,0.4)]",
-    ring: "border-[#EF4444]/55",
+    tone: "bg-[#F85149]/15 border-[#F85149]/50 text-[#F85149]",
     label: "AI investigation error",
   },
 };
 
 /**
- * State-accurate AI Intelligence Orb: animates only during active analysis/streaming
- * when visible in viewport and allowed by visual/reduced-motion preferences.
+ * Technical AI Investigation Status Indicator (restrained Graphite Engineering style).
  */
 export const AiIntelligenceOrb: React.FC<{
   state?: AiOrbState;
   size?: "sm" | "md" | "lg";
   className?: string;
 }> = ({ state = "idle", size = "md", className }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const inViewAndVisible = useInViewPause(ref);
-  const { shouldAnimate, visualMode } = useUiPreferences();
-
-  const isActive = state === "analyzing" || state === "streaming";
-  const animateNow = isActive && inViewAndVisible && shouldAnimate;
   const style = AI_ORB_STYLES[state];
   const sizeCls =
-    size === "sm" ? "h-7 w-7 rounded-lg" : size === "lg" ? "h-10 w-10 rounded-2xl" : "h-8 w-8 rounded-xl";
-  const iconCls = size === "sm" ? "h-3.5 w-3.5" : size === "lg" ? "h-5 w-5" : "h-4 w-4";
+    size === "sm" ? "h-7 w-7 rounded-md" : size === "lg" ? "h-9 w-9 rounded-md" : "h-8 w-8 rounded-md";
+  const iconCls = size === "sm" ? "h-3.5 w-3.5" : size === "lg" ? "h-4 w-4" : "h-4 w-4";
 
   return (
     <div
-      ref={ref}
       role="status"
       aria-label={style.label}
       title={style.label}
       className={cn(
-        "relative inline-flex items-center justify-center bg-gradient-to-br text-white shrink-0 transition-all duration-300",
+        "inline-flex items-center justify-center border shrink-0 transition-colors duration-150",
         sizeCls,
-        style.gradient,
-        animateNow && "ai-breathe",
+        style.tone,
         className
       )}
     >
-      {animateNow && visualMode === "cinematic" && (
-        <span
-          aria-hidden="true"
-          className={cn("absolute -inset-1 rounded-[inherit] border animate-ping opacity-40", style.ring)}
-        />
-      )}
       <Bot className={iconCls} />
     </div>
   );

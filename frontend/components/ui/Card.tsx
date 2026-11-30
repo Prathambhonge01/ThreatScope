@@ -31,7 +31,7 @@ export const SocCard: React.FC<SocCardProps> = ({
   return (
     <div
       className={cn(
-        glass ? "ts-glass rounded-[0.875rem]" : "ts-card",
+        glass ? "ts-card" : "ts-card",
         interactive && "ts-card-interactive",
         ACCENT_TOP[accent],
         className

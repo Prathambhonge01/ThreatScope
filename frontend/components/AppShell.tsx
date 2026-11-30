@@ -105,7 +105,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!loading && !user && pathname !== "/login" && pathname !== "/") {
+    const publicRoutes = new Set(["/", "/login", "/about", "/architecture"]);
+    if (!loading && !user && !publicRoutes.has(pathname)) {
       router.replace("/login");
     }
   }, [loading, user, pathname, router]);
@@ -214,7 +215,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     };
   }, [pathname, user, showToast]);
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/about" || pathname === "/architecture") {
     return <>{children}</>;
   }
 

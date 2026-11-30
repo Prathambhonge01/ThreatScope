@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "ThreatScope 3.0 — AI-Powered Cybersecurity Command Center";
+export const alt = "ThreatScope 3.0 — AI-Assisted Security Monitoring & Threat Detection";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -15,50 +15,49 @@ export default function OpenGraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "64px",
-          background:
-            "radial-gradient(circle at 18% 15%, rgba(0,217,255,0.22), transparent 45%), radial-gradient(circle at 82% 20%, rgba(139,92,246,0.25), transparent 45%), #050810",
-          color: "#E2E8F0",
+          background: "#0D1117",
+          color: "#E6EDF3",
           fontFamily: "sans-serif",
+          border: "1px solid #30363D",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           <div
             style={{
-              padding: "8px 16px",
-              borderRadius: "999px",
-              border: "1px solid rgba(0,217,255,0.45)",
-              background: "rgba(0,217,255,0.12)",
-              color: "#00D9FF",
+              padding: "6px 14px",
+              borderRadius: "6px",
+              border: "1px solid #30363D",
+              background: "#161B22",
+              color: "#58A6FF",
               fontSize: "20px",
               fontWeight: 700,
             }}
           >
-            THREATSCOPE v3.0.0
+            ThreatScope v3.0.0
           </div>
-          <div style={{ color: "#94A3B8", fontSize: "20px" }}>
-            Midnight Intelligence SOC Platform
+          <div style={{ color: "#8B949E", fontSize: "20px" }}>
+            Computer Engineering Project • Pratham Vijay Bhonge
           </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          <div style={{ fontSize: "64px", fontWeight: 800, lineHeight: 1.08, color: "#FFFFFF" }}>
-            See threats. Understand risks. Stay protected.
+          <div style={{ fontSize: "58px", fontWeight: 700, lineHeight: 1.1, color: "#E6EDF3" }}>
+            An AI-assisted security monitoring and threat detection platform.
           </div>
-          <div style={{ fontSize: "26px", color: "#94A3B8", maxWidth: "960px" }}>
-            Hybrid Rule + ML Detection • Isolated Detection Lab • Evidence-Grounded AI SOC Analyst
+          <div style={{ fontSize: "24px", color: "#8B949E", maxWidth: "960px" }}>
+            Hybrid Rule + Scikit-Learn Detection • Isolated Detection Lab • Evidence-Grounded AI Analyst
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: "24px", fontSize: "20px", color: "#CBD5E1" }}>
+        <div style={{ display: "flex", gap: "20px", fontSize: "19px", color: "#8B949E" }}>
           <span>Next.js 16 + FastAPI</span>
           <span>•</span>
-          <span>Scikit-learn (16 Leak-Free Features)</span>
+          <span>PostgreSQL + Redis + Celery</span>
           <span>•</span>
-          <span>MITRE ATT&amp;CK + Guardrails</span>
+          <span>Bajaj Institute of Technology, Wardha</span>
         </div>
       </div>
     ),
     { ...size }
   );
 }
-

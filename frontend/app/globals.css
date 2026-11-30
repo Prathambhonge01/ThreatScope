@@ -2,59 +2,59 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #050810;
-  --bg-secondary: #0a101e;
-  --bg-sidebar: #090f1d;
-  --bg-card: #0e1628;
-  --bg-elevated: #162033;
-  --bg-inset: #080d1a;
-  --glass-bg: rgba(14, 22, 40, 0.78);
-  --glass-border: rgba(52, 71, 102, 0.52);
-  --surface-highlight: rgba(255, 255, 255, 0.04);
-  --border-default: #223047;
-  --border-strong: #344766;
-  --accent-cyan: #00d9ff;
-  --accent-blue: #3b82f6;
-  --accent-ai: #8b5cf6;
-  --accent-ai-highlight: #c084fc;
-  --status-success: #10b981;
-  --status-warning: #f59e0b;
-  --status-critical: #ef4444;
-  --status-critical-text: #fca5a5;
-  --text-primary: #e2e8f0;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --grid-line: rgba(36, 50, 71, 0.24);
-  --glow-cyan: rgba(0, 217, 255, 0.09);
-  --glow-ai: rgba(139, 92, 246, 0.09);
+  --bg-canvas: #0d1117;
+  --bg-secondary: #161b22;
+  --bg-sidebar: #0d1117;
+  --bg-card: #161b22;
+  --bg-elevated: #21262d;
+  --bg-inset: #0d1117;
+  --glass-bg: rgba(22, 27, 34, 0.94);
+  --glass-border: #30363d;
+  --surface-highlight: rgba(230, 237, 243, 0.03);
+  --border-default: #30363d;
+  --border-strong: #484f58;
+  --accent-cyan: #58a6ff;
+  --accent-blue: #58a6ff;
+  --accent-ai: #a78bfa;
+  --accent-ai-highlight: #c4b5fd;
+  --status-success: #3fb950;
+  --status-warning: #d29922;
+  --status-critical: #f85149;
+  --status-critical-text: #ffa198;
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #6e7681;
+  --grid-line: rgba(48, 54, 61, 0.28);
+  --glow-cyan: transparent;
+  --glow-ai: transparent;
 }
 
 [data-theme="light"] {
-  --bg-canvas: #f1f5f9;
+  --bg-canvas: #f6f8fa;
   --bg-secondary: #ffffff;
-  --bg-sidebar: #ffffff;
+  --bg-sidebar: #f6f8fa;
   --bg-card: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-inset: #f8fafc;
-  --glass-bg: rgba(255, 255, 255, 0.85);
-  --glass-border: rgba(148, 163, 184, 0.42);
+  --bg-elevated: #f3f4f6;
+  --bg-inset: #f6f8fa;
+  --glass-bg: rgba(255, 255, 255, 0.95);
+  --glass-border: #d0d7de;
   --surface-highlight: rgba(255, 255, 255, 0.8);
-  --border-default: #cbd5e1;
-  --border-strong: #94a3b8;
-  --accent-cyan: #0284c7;
-  --accent-blue: #2563eb;
+  --border-default: #d0d7de;
+  --border-strong: #8c959f;
+  --accent-cyan: #0969da;
+  --accent-blue: #0969da;
   --accent-ai: #7c3aed;
   --accent-ai-highlight: #6d28d9;
-  --status-success: #059669;
-  --status-warning: #d97706;
-  --status-critical: #dc2626;
-  --status-critical-text: #b91c1c;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --grid-line: rgba(148, 163, 184, 0.22);
-  --glow-cyan: rgba(2, 132, 199, 0.06);
-  --glow-ai: rgba(124, 58, 237, 0.06);
+  --status-success: #1a7f37;
+  --status-warning: #9a6700;
+  --status-critical: #cf222e;
+  --status-critical-text: #a40e26;
+  --text-primary: #1f2328;
+  --text-secondary: #59636e;
+  --text-muted: #6e7781;
+  --grid-line: rgba(208, 215, 222, 0.35);
+  --glow-cyan: transparent;
+  --glow-ai: transparent;
 }
 
 @theme inline {
@@ -81,46 +81,36 @@ body {
   font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Optional lightweight command-center backdrop */
+/* Graphite Engineering Flat Surface & Restrained Interactive Controls */
 .ts-effects-enabled .ts-command-bg {
-  background-image:
-    radial-gradient(ellipse 65% 45% at 15% 0%, var(--glow-cyan) 0%, transparent 65%),
-    radial-gradient(ellipse 55% 40% at 85% 10%, var(--glow-ai) 0%, transparent 60%),
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  background-color: var(--bg-canvas);
 }
 
-/* Layered ThreatScope 2.0 Card Surfaces */
 .soc-card,
 .ts-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-default);
-  border-radius: 0.875rem;
-  box-shadow: 0 4px 20px -6px rgba(2, 6, 23, 0.35);
-  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  border-radius: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .soc-card-interactive:hover,
 .ts-card-interactive:hover {
   border-color: var(--border-strong);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px -10px rgba(0, 217, 255, 0.14);
+  background-color: var(--bg-elevated);
 }
 
 .soc-inset,
 .ts-inset {
   background-color: var(--bg-inset);
   border: 1px solid var(--border-default);
+  border-radius: 6px;
 }
 
-/* Midnight Intelligence Glass & Typography Primitives */
+/* Restrained Surface Primitives */
 .ts-glass {
-  background-color: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 8px 32px -10px rgba(2, 6, 23, 0.45);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-default);
 }
 
 .ts-tabular {
@@ -130,16 +120,15 @@ body {
 .ts-eyebrow {
   font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent-cyan);
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
 }
 
 .ts-kbd {
   font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
   font-size: 10px;
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: 4px;
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-default);
   color: var(--text-muted);
@@ -148,70 +137,68 @@ body {
 .ts-table-shell {
   width: 100%;
   overflow-x: auto;
-  border-radius: 0.875rem;
+  border-radius: 6px;
   border: 1px solid var(--border-default);
   background-color: var(--bg-card);
 }
 
 .ts-table-row {
   border-bottom: 1px solid var(--border-default);
-  transition: background-color 0.14s ease;
+  transition: background-color 0.12s ease;
 }
 .ts-table-row:last-child {
   border-bottom: none;
 }
 .ts-table-row:hover {
-  background-color: rgba(0, 217, 255, 0.04);
+  background-color: var(--bg-elevated);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-cyan);
+  outline: 2px solid var(--accent-blue);
   outline-offset: 2px;
 }
 
 .ts-input {
   background-color: var(--bg-inset);
   border: 1px solid var(--border-default);
+  border-radius: 6px;
   color: var(--text-primary);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 .ts-input:focus {
   outline: none;
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 2px rgba(0, 217, 255, 0.15);
+  border-color: var(--accent-blue);
 }
 
-/* Primary Cyan -> Electric Blue Button */
+/* Primary Blue Button */
 .soc-btn-primary,
 .ts-btn-primary {
-  background: linear-gradient(135deg, #0284c7 0%, #3b82f6 100%);
+  background-color: #1f6feb;
   color: #ffffff;
-  border: 1px solid rgba(0, 217, 255, 0.3);
-  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+  border: 1px solid rgba(88, 166, 255, 0.4);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .soc-btn-primary:hover:not(:disabled),
 .ts-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 16px rgba(0, 217, 255, 0.25);
+  background-color: #388bfd;
 }
 .soc-btn-primary:active:not(:disabled),
 .ts-btn-primary:active:not(:disabled) {
-  transform: scale(0.98);
+  background-color: #1a5fc7;
 }
 
-/* AI Indigo -> Violet Button */
+/* AI/ML Violet Button */
 .ts-btn-ai {
-  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  background-color: #6d28d9;
   color: #ffffff;
-  border: 1px solid rgba(192, 132, 252, 0.35);
-  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+  border: 1px solid rgba(167, 139, 250, 0.4);
+  transition: background-color 0.15s ease;
 }
 .ts-btn-ai:hover:not(:disabled) {
-  filter: brightness(1.08);
-  box-shadow: 0 4px 16px rgba(139, 92, 246, 0.3);
+  background-color: #7c3aed;
 }
 .ts-btn-ai:active:not(:disabled) {
-  transform: scale(0.98);
+  background-color: #5b21b6;
 }
 
 /* Animations */

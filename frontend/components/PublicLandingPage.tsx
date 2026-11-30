@@ -2,148 +2,62 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import Image from "next/image";
 import {
-  ShieldCheck,
   ArrowRight,
-  Bot,
-  BrainCircuit,
-  FlaskConical,
-  Network,
-  Lock,
-  Activity,
-  ExternalLink,
   CheckCircle2,
-  Layers,
+  ExternalLink,
+  GitBranch,
   Terminal,
-  Sparkles,
-  FileText,
+  Shield,
+  Database,
+  BrainCircuit,
+  Bot,
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { SocCard } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth-context";
-import { cn } from "@/lib/utils";
-
-const PREVIEW_TABS = [
-  {
-    id: "overview",
-    label: "SOC Overview",
-    badge: "SYNTHETIC PREVIEW",
-    title: "Real-Time Posture & Correlation",
-    metrics: [
-      { label: "Posture Score", val: "88 / 100", tone: "text-[#10B981]" },
-      { label: "Active Rules", val: "12 Enabled", tone: "text-[#00D9FF]" },
-      { label: "ML Model", val: "rf_classifier v3", tone: "text-[#C084FC]" },
-      { label: "Verified Blocks", val: "Human-Gated", tone: "text-[var(--text-primary)]" },
-    ],
-    summary:
-      "Normalizes syslog, JSON/NDJSON, and CSV streams with idempotency guarantees, GeoIP context, and human-reviewed containment.",
-  },
-  {
-    id: "hybrid",
-    label: "Hybrid ML Engine",
-    badge: "16 LEAK-FREE FEATURES",
-    title: "Rule + Scikit-Learn Signal Fusion",
-    metrics: [
-      { label: "Rule Floor", val: "84 / 100", tone: "text-[#F59E0B]" },
-      { label: "RF Probability", val: "89.7%", tone: "text-[#00D9FF]" },
-      { label: "Fused Score", val: "86 / 100", tone: "text-[#EF4444]" },
-      { label: "Artifact Check", val: "SHA-256 Verified", tone: "text-[#10B981]" },
-    ],
-    summary:
-      "Chronological 3-way splits prevent data leakage. Incompatible schemas or missing models fall back safely to deterministic rules.",
-  },
-  {
-    id: "ai",
-    label: "AI SOC Analyst 3.0",
-    badge: "GUARDRAILS + CITATIONS",
-    title: "Evidence-Grounded Copilot",
-    metrics: [
-      { label: "Tool Policy", val: "14 Allowlisted", tone: "text-[#00D9FF]" },
-      { label: "Prompt Guard", val: "NFKC + Isolation", tone: "text-[#10B981]" },
-      { label: "Privacy Mode", val: "Local Deterministic", tone: "text-[#C084FC]" },
-      { label: "Approval", val: "Human Required", tone: "text-[#F59E0B]" },
-    ],
-    summary:
-      "Streams allowlisted investigation steps over SSE, redacts secrets, isolates untrusted telemetry, and cites verified observed facts.",
-  },
-  {
-    id: "lab",
-    label: "Detection Lab",
-    badge: "ZERO PROD WRITES",
-    title: "Isolated Replay & Fixture Harness",
-    metrics: [
-      { label: "Isolation", val: "Read-Only Rules", tone: "text-[#10B981]" },
-      { label: "Fixture Packs", val: "Curated + JSON", tone: "text-[#00D9FF]" },
-      { label: "Metrics", val: "Precision / F1 / FPR", tone: "text-[#C084FC]" },
-      { label: "Prod DB Impact", val: "0 Rows Mutated", tone: "text-[#10B981]" },
-    ],
-    summary:
-      "Evaluate deterministic rules and active ML models against synthetic attack packs or read-only historical snapshots safely.",
-  },
-] as const;
-
-const CAPABILITIES = [
-  {
-    icon: Activity,
-    title: "Hybrid Detection Engine",
-    desc: "Combines versioned deterministic rules, window correlation, threat intelligence, and SHA-256-verified ML models.",
-    accent: "cyan" as const,
-  },
-  {
-    icon: Bot,
-    title: "AI SOC Analyst 3.0",
-    desc: "Multi-layer prompt-injection guardrails, secret redaction, allowlisted tools, and deterministic offline fallback.",
-    accent: "ai" as const,
-  },
-  {
-    icon: BrainCircuit,
-    title: "Leak-Free ML Pipeline",
-    desc: "16 pre-detection features, chronological 3-way splits, Logistic Regression, Random Forest, and Isolation Forest.",
-    accent: "blue" as const,
-  },
-  {
-    icon: FlaskConical,
-    title: "ThreatScope Detection Lab",
-    desc: "Isolated defensive validation workspace for synthetic fixtures and read-only replay with zero production writes.",
-    accent: "emerald" as const,
-  },
-  {
-    icon: Network,
-    title: "Hunting Graph & MITRE ATT&CK",
-    desc: "Zoomable, pannable entity topology (IP -> User -> Endpoint -> Host) and live MITRE tactic coverage.",
-    accent: "amber" as const,
-  },
-  {
-    icon: Lock,
-    title: "Hardened RBAC & Sessions",
-    desc: "Argon2 hashing, JWT jti revocation, least-privilege onboarding, WebSocket limits, and immutable audit logs.",
-    accent: "critical" as const,
-  },
-];
-
-const STACK = [
-  "Next.js 16 + React 19",
-  "TypeScript + Tailwind CSS",
-  "FastAPI + SQLAlchemy",
-  "PostgreSQL 16 + Alembic",
-  "Redis 7 + Celery",
-  "Scikit-learn + Joblib",
-  "Argon2 + WebSockets",
-  "Docker Compose + CI",
-];
 
 const GITHUB_URL = "https://github.com/Prathambhonge01/ThreatScope";
 
+const STACK_GROUPS = [
+  { label: "Frontend", items: "Next.js 16, React 19, TypeScript, Tailwind CSS, Recharts" },
+  { label: "Backend", items: "FastAPI, SQLAlchemy, Pydantic, Argon2, WebSockets" },
+  { label: "Data & Queue", items: "PostgreSQL 16, Alembic, Redis 7, Celery" },
+  { label: "ML & AI", items: "Scikit-learn (LR, RF, Isolation Forest), Joblib, Guardrails" },
+];
+
+const VERIFIED_CHECKS = [
+  {
+    check: "Backend Regression Suite (pytest)",
+    result: "38 passed, 0 failed",
+    source: "TEST_REPORT.md / CI Run 46364755716",
+    date: "2026-11-30",
+  },
+  {
+    check: "Frontend TypeScript, ESLint & Build",
+    result: "0 errors, 26/26 routes",
+    source: "CI Run 46364755716",
+    date: "2026-11-30",
+  },
+  {
+    check: "Docker Compose 5-Container Stack",
+    result: "Postgres, Redis, Celery, API, Web healthy",
+    source: "Infra CI Run 46364248172",
+    date: "2026-11-30",
+  },
+  {
+    check: "Playwright UI & Responsive Audit",
+    result: "19/19 routes, 0 console errors",
+    source: "FINAL_RELEASE_AUDIT.md",
+    date: "2026-11-30",
+  },
+];
+
 export const PublicLandingPage: React.FC = () => {
   const { switchDemoRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<(typeof PREVIEW_TABS)[number]["id"]>("overview");
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
-
-  const preview = PREVIEW_TABS.find((t) => t.id === activeTab) || PREVIEW_TABS[0];
 
   const handleLaunchDemo = async () => {
     setDemoLoading(true);
@@ -162,327 +76,311 @@ export const PublicLandingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] ts-command-bg">
-      {/* Public Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-[var(--glass-border)] bg-[var(--glass-bg)] backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div className="min-h-screen overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Compact Developer Navigation Bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-secondary)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <BrandLogo />
-            <Badge variant="cyan" size="xs" className="hidden sm:inline-flex">
+            <Link href="/">
+              <BrandLogo />
+            </Link>
+            <span className="hidden sm:inline-block font-mono text-[11px] px-2 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]">
               v3.0.0
-            </Badge>
+            </span>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-6 text-xs text-[var(--text-secondary)]">
-            <a href="#capabilities" className="hover:text-[var(--text-primary)] transition-colors">
-              Capabilities
+          <nav className="hidden lg:flex items-center gap-5 text-xs text-[var(--text-secondary)]">
+            <a href="#overview" className="hover:text-[var(--text-primary)] transition-colors">
+              Overview
             </a>
-            <a href="#architecture" className="hover:text-[var(--text-primary)] transition-colors">
+            <Link href="/architecture" className="hover:text-[var(--text-primary)] transition-colors">
               Architecture
+            </Link>
+            <a href="#ml-pipeline" className="hover:text-[var(--text-primary)] transition-colors">
+              Machine Learning
             </a>
-            <a href="#verification" className="hover:text-[var(--text-primary)] transition-colors">
-              Verification
+            <a href="#documentation" className="hover:text-[var(--text-primary)] transition-colors">
+              Documentation
             </a>
+            <Link href="/about" className="hover:text-[var(--text-primary)] transition-colors">
+              About
+            </Link>
             <a
-              href={`${GITHUB_URL}/releases/tag/v3.0.0`}
+              href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#00D9FF] transition-colors"
+              className="inline-flex items-center gap-1 hover:text-[#58A6FF] transition-colors"
             >
-              GitHub Release <ExternalLink className="h-3 w-3" />
+              GitHub <ExternalLink className="h-3 w-3" />
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] transition-colors"
+            >
+              Sign In
+            </Link>
             <Button
               type="button"
-              variant="secondary"
+              variant="primary"
               size="sm"
               loading={demoLoading}
               onClick={handleLaunchDemo}
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
-              Try Demo
+              Launch Demo
             </Button>
-            <Link
-              href="/login"
-              className="ts-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold"
-            >
-              Sign In <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-16">
-        {/* Hero Section */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
-            className="lg:col-span-6 space-y-5"
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="cyan" dot pulse>
-                THREATSCOPE 3.0 RELEASE
-              </Badge>
-              <Badge variant="ai">MIDNIGHT INTELLIGENCE</Badge>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12">
+        {/* Restrained Engineering Hero */}
+        <section id="overview" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <div className="flex items-center gap-2 text-xs font-mono text-[var(--text-secondary)]">
+              <GitBranch className="h-3.5 w-3.5 text-[#58A6FF]" />
+              <span>Release v3.0.0</span>
+              <span>•</span>
+              <span>Computer Engineering Project</span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1]">
-              See threats.{" "}
-              <span className="bg-gradient-to-r from-[#00D9FF] via-[#3B82F6] to-[#C084FC] bg-clip-text text-transparent">
-                Understand risks.
-              </span>{" "}
-              Stay protected.
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
+              ThreatScope
             </h1>
 
-            <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-xl">
-              An evidence-grounded Security Operations Center platform uniting deterministic
-              detection rules, leak-free scikit-learn models, an isolated Detection Lab, and a
-              guardrailed AI SOC Analyst.
+            <p className="text-base font-medium text-[var(--text-primary)] leading-snug">
+              An AI-assisted security monitoring and threat detection platform.
+            </p>
+
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              A computer engineering project exploring hybrid machine learning detection, security
+              event analysis and evidence-grounded AI investigations.
             </p>
 
             {demoError && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+              <div className="rounded-md border border-[#D29922]/50 bg-[#D29922]/10 px-3 py-2 text-xs text-[#D29922]">
                 {demoError}
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href="/login"
-                className="ts-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                Sign In to Command Center
-              </Link>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Button
                 type="button"
-                variant="ai"
+                variant="primary"
                 loading={demoLoading}
                 onClick={handleLaunchDemo}
               >
-                <Sparkles className="h-4 w-4" />
-                Launch Isolated Demo (Synthetic)
+                Launch Demo
+                <ArrowRight className="h-3.5 w-3.5" />
               </Button>
               <a
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-card)] hover:bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-primary)] transition-colors"
               >
-                <Terminal className="h-3.5 w-3.5 text-[#00D9FF]" />
-                View Source
+                <Terminal className="h-3.5 w-3.5 text-[#58A6FF]" />
+                View Source Code
               </a>
+              <Link
+                href="/about"
+                className="px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[#58A6FF] transition-colors"
+              >
+                About the Project &rarr;
+              </Link>
             </div>
-          </motion.div>
 
-          {/* Interactive Synthetic Workspace Preview */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.08 }}
-            className="lg:col-span-6"
-          >
-            <SocCard glass className="p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {PREVIEW_TABS.map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer",
-                        activeTab === tab.id
-                          ? "bg-[#00D9FF]/15 text-[#00D9FF] border border-[#00D9FF]/40"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent"
-                      )}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+            <div className="border-t border-[var(--border-default)] pt-4 space-y-2">
+              {STACK_GROUPS.map((g) => (
+                <div key={g.label} className="grid grid-cols-12 gap-2 text-xs">
+                  <span className="col-span-4 font-mono text-[var(--text-muted)]">{g.label}</span>
+                  <span className="col-span-8 text-[var(--text-secondary)]">{g.items}</span>
                 </div>
-                <Badge variant="demo" size="xs">
-                  {preview.badge}
-                </Badge>
-              </div>
-
-              <div className="ts-inset rounded-xl p-4 space-y-3">
-                <div className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                  {preview.title}
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {preview.metrics.map((m) => (
-                    <div
-                      key={m.label}
-                      className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-card)] p-3"
-                    >
-                      <div className="text-[10px] font-mono uppercase text-[var(--text-muted)]">
-                        {m.label}
-                      </div>
-                      <div className={cn("text-sm font-mono font-bold mt-0.5 ts-tabular", m.tone)}>
-                        {m.val}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  {preview.summary}
-                </p>
-              </div>
-            </SocCard>
-          </motion.div>
-        </section>
-
-        {/* Capabilities Grid */}
-        <section id="capabilities" className="space-y-5">
-          <div>
-            <div className="ts-eyebrow">PLATFORM CAPABILITIES</div>
-            <h2 className="font-display text-2xl font-bold text-[var(--text-primary)] mt-1">
-              Built for Defensive Clarity &amp; Scientific Rigor
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {CAPABILITIES.map((cap) => {
-              const Icon = cap.icon;
-              return (
-                <SocCard key={cap.title} interactive accent={cap.accent} className="p-5 space-y-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-default)] flex items-center justify-center text-[#00D9FF]">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <h3 className="font-display text-sm font-semibold text-[var(--text-primary)]">
-                      {cap.title}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{cap.desc}</p>
-                </SocCard>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Architecture & Technology Stack */}
-        <section id="architecture" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <SocCard glass className="lg:col-span-7 p-6 space-y-4">
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-[#8B5CF6]" />
-              <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                Modular Security Architecture
-              </h2>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="ts-inset rounded-xl p-3.5 space-y-1">
-                <div className="font-mono text-[10px] text-[#00D9FF] uppercase">1. Edge &amp; UI</div>
-                <div className="font-semibold text-[var(--text-primary)]">Next.js 16 + App Router</div>
-                <p className="text-[var(--text-secondary)]">
-                  25 routes, Midnight Intelligence design tokens, Playwright-audited responsive views.
-                </p>
-              </div>
-              <div className="ts-inset rounded-xl p-3.5 space-y-1">
-                <div className="font-mono text-[10px] text-[#C084FC] uppercase">2. Core API</div>
-                <div className="font-semibold text-[var(--text-primary)]">FastAPI + Hybrid Engine</div>
-                <p className="text-[var(--text-secondary)]">
-                  JWT `jti` sessions, RBAC, rule + ML fusion, and allowlisted AI SOC Analyst tools.
-                </p>
-              </div>
-              <div className="ts-inset rounded-xl p-3.5 space-y-1">
-                <div className="font-mono text-[10px] text-[#10B981] uppercase">3. Data &amp; Workers</div>
-                <div className="font-semibold text-[var(--text-primary)]">Postgres + Redis + Celery</div>
-                <p className="text-[var(--text-secondary)]">
-                  Alembic-managed schema, isolated Docker internal network, and async ML/retention jobs.
-                </p>
-              </div>
-            </div>
-          </SocCard>
-
-          <SocCard className="lg:col-span-5 p-6 space-y-4">
-            <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-              Technology Stack
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {STACK.map((item) => (
-                <span
-                  key={item}
-                  className="px-2.5 py-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] text-xs font-mono text-[var(--text-secondary)]"
-                >
-                  {item}
-                </span>
               ))}
+            </div>
+          </div>
+
+          {/* Actual Application Screenshot */}
+          <div className="lg:col-span-7 space-y-2">
+            <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-card)] overflow-hidden">
+              <div className="px-3 py-2 border-b border-[var(--border-default)] bg-[var(--bg-elevated)] flex items-center justify-between text-[11px] font-mono text-[var(--text-secondary)]">
+                <span>ThreatScope SOC Overview — Isolated Demo Workspace (Synthetic Data)</span>
+                <span className="text-[#3FB950]">captured 2026-11-30</span>
+              </div>
+              <Image
+                src="/screenshots/dashboard-preview.png"
+                alt="ThreatScope 3.0 SOC Dashboard showing security KPIs, event timeline, severity distribution, and recent incidents"
+                width={1440}
+                height={900}
+                className="w-full h-auto block"
+                priority
+              />
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)] font-mono">
+              Screenshot of the live ThreatScope 3.0 isolated demonstration workspace using synthetic telemetry.
+            </p>
+          </div>
+        </section>
+
+        {/* Core Engineering Modules (Flat Table / Section Layout, not floating card grid) */}
+        <section id="ml-pipeline" className="border-t border-[var(--border-default)] pt-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+                Core Engineering Subsystems
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Modular monolith separating telemetry normalization, deterministic rules, ML scoring, and AI investigation.
+              </p>
+            </div>
+            <Link href="/architecture" className="text-xs font-mono text-[#58A6FF] hover:underline">
+              Full Architecture Specification &rarr;
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 border border-[var(--border-default)] rounded-md bg-[var(--bg-card)] divide-y md:divide-y-0 md:divide-x divide-[var(--border-default)]">
+            <div className="p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <Shield className="h-4 w-4 text-[#58A6FF] mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Ingestion &amp; Hybrid Rule Engine
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    Normalizes syslog, JSON/NDJSON, and CSV logs with idempotency keys, correlation
+                    windows, and versioned detection rules. Falls back to rule-only scoring if ML
+                    artifacts are unavailable or incompatible.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 pt-3 border-t border-[var(--border-default)]">
+                <Database className="h-4 w-4 text-[#3FB950] mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Isolated Detection Lab
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    Evaluates curated synthetic fixture packs and read-only historical event snapshots
+                    with Precision, Recall, F1, and FPR reporting while preserving zero production DB writes.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <BrainCircuit className="h-4 w-4 text-[#A78BFA] mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Leak-Free Machine Learning Lifecycle
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    Extracts 16 strictly pre-detection features, splits data chronologically (train /
+                    validation / test), compares Logistic Regression, Random Forest, and Isolation
+                    Forest, and verifies joblib bundles via SHA-256 hashes.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 pt-3 border-t border-[var(--border-default)]">
+                <Bot className="h-4 w-4 text-[#A78BFA] mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Evidence-Grounded AI SOC Analyst
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                    Uses 14 allowlisted read-only/draft tools, NFKC prompt-injection isolation,
+                    secret redaction, deterministic local fallback (`ALLOW_EXTERNAL_AI_PROVIDERS=false`),
+                    and mandatory human approval before incident creation.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Verified Checks & Documentation */}
+        <section id="documentation" className="border-t border-[var(--border-default)] pt-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 space-y-3">
+            <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+              Verification Ledger
+            </h2>
+            <div className="ts-table-shell">
+              <table className="w-full text-left text-xs ts-tabular">
+                <thead className="border-b border-[var(--border-default)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-secondary)]">
+                  <tr>
+                    <th className="px-3.5 py-2.5">Check</th>
+                    <th className="px-3.5 py-2.5">Observed Result</th>
+                    <th className="px-3.5 py-2.5">Source / Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {VERIFIED_CHECKS.map((row) => (
+                    <tr key={row.check} className="ts-table-row">
+                      <td className="px-3.5 py-2.5 font-medium text-[var(--text-primary)]">
+                        {row.check}
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono text-[#3FB950]">{row.result}</td>
+                      <td className="px-3.5 py-2.5 font-mono text-[11px] text-[var(--text-muted)]">
+                        {row.source} ({row.date})
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-3">
+            <h2 className="font-display text-lg font-semibold text-[var(--text-primary)]">
+              Project Documentation
+            </h2>
+            <div className="border border-[var(--border-default)] rounded-md bg-[var(--bg-card)] divide-y divide-[var(--border-default)] text-xs">
+              {[
+                { label: "About the Project & Developer", href: "/about", internal: true },
+                { label: "System & ML Architecture", href: "/architecture", internal: true },
+                { label: "Release v3.0.0 on GitHub", href: `${GITHUB_URL}/releases/tag/v3.0.0`, internal: false },
+                { label: "Final Release Audit (FINAL_RELEASE_AUDIT.md)", href: `${GITHUB_URL}/blob/main/FINAL_RELEASE_AUDIT.md`, internal: false },
+                { label: "Test Report (TEST_REPORT.md)", href: `${GITHUB_URL}/blob/main/TEST_REPORT.md`, internal: false },
+              ].map((item) =>
+                item.internal ? (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    className="px-3.5 py-2.5 flex items-center justify-between text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#58A6FF]" />
+                      {item.label}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  </Link>
+                ) : (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-2.5 flex items-center justify-between text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#3FB950]" />
+                      {item.label}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  </a>
+                )
+              )}
             </div>
             <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-              Note: Public Vercel deployments run FastAPI serverless with ephemeral SQLite (`/tmp`)
-              for isolated demonstration; persistent PostgreSQL, Redis, Celery workers, and live
-              WebSockets run in the full Docker Compose deployment.
+              Public Vercel instance runs in isolated synthetic demonstration mode on ephemeral SQLite
+              (`/tmp`). Full persistent PostgreSQL, Redis, Celery, and WebSocket execution requires
+              the Docker Compose stack.
             </p>
-          </SocCard>
-        </section>
-
-        {/* Verified Engineering Achievements & Documentation */}
-        <section id="verification" className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <SocCard accent="emerald" className="lg:col-span-7 p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                Verified Engineering Milestones (v3.0.0)
-              </h2>
-              <Badge variant="success">CI + INFRA PASSED</Badge>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="ts-inset rounded-xl p-3">
-                <div className="font-mono text-lg font-bold text-[#10B981]">38 / 38</div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Backend pytest suite</div>
-              </div>
-              <div className="ts-inset rounded-xl p-3">
-                <div className="font-mono text-lg font-bold text-[#00D9FF]">25 / 25</div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Next.js routes built</div>
-              </div>
-              <div className="ts-inset rounded-xl p-3">
-                <div className="font-mono text-lg font-bold text-[#C084FC]">19 / 19</div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Playwright UI routes</div>
-              </div>
-              <div className="ts-inset rounded-xl p-3">
-                <div className="font-mono text-lg font-bold text-[#F59E0B]">5 / 5</div>
-                <div className="text-[11px] text-[var(--text-secondary)]">Docker Compose CI</div>
-              </div>
-            </div>
-          </SocCard>
-
-          <SocCard className="lg:col-span-5 p-6 space-y-3">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-[#00D9FF]" />
-              <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                Documentation &amp; Release
-              </h2>
-            </div>
-            <div className="space-y-2 text-xs">
-              {[
-                { label: "Release Tag v3.0.0", href: `${GITHUB_URL}/releases/tag/v3.0.0` },
-                { label: "Final Release Audit (FINAL_RELEASE_AUDIT.md)", href: `${GITHUB_URL}/blob/main/FINAL_RELEASE_AUDIT.md` },
-                { label: "System Architecture (ARCHITECTURE.md)", href: `${GITHUB_URL}/blob/main/ARCHITECTURE.md` },
-                { label: "Repository README & Setup Guide", href: `${GITHUB_URL}/blob/main/README.md` },
-              ].map((doc) => (
-                <a
-                  key={doc.label}
-                  href={doc.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ts-inset rounded-xl px-3.5 py-2 flex items-center justify-between text-[var(--text-secondary)] hover:text-[#00D9FF] hover:border-[#00D9FF]/45 transition-colors"
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#10B981]" />
-                    {doc.label}
-                  </span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ))}
-            </div>
-          </SocCard>
+          </div>
         </section>
       </main>
     </div>
   );
 };
-
